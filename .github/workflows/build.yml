@@ -75,6 +75,7 @@ jobs:
           mv Godot_v4.8-stable_linux.x86_64 godot
           chmod +x godot
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
           unzip -qj export.tpz 'templates/android*' -d "$HOME/.local/share/godot/export_templates/4.8.stable"
       - name: Configure debug signing
         run: |

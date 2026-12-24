@@ -1,0 +1,6 @@
+{
+  "name": "Impact: Missile Operations",
+  "description": "3D tactical arcade flight game with custom procedural rockets, interactive 3D hangar, Desert Range, missions, sandbox mode, and slow-motion replay.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

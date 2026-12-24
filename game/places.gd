@@ -24,6 +24,8 @@ func build(id: int):
 		5: _port()
 	_city_detail()
 	_finish()
+	_landmarks()
+	_finish()
 	bake()
 	landscape.bake()
 	for i in sections.size():
@@ -186,8 +188,13 @@ func _avenues():
 				landscape.box(Vector3(x+s*5.87,.16,z),Vector3(.18,.036,7),BONE)
 	for k in range(-4,5):
 		var z = k*100
-		ground(0,z,954,19,"404249",.27)
+		if k%2==0:
+			ground(0,z,954,19,"404249",.27)
+		else:
+			ground(-95,z,764,19,"404249",.27)
+			ground(407,z,140,19,"404249",.27)
 		for j in range(-46,47):
+			if k%2 and 28<=j and j<=34: continue
 			landscape.box(Vector3(j*10,.301,z),Vector3(5,.038,.23),BONE)
 		if k%2==0:
 			for s in [-1,1]:
@@ -198,7 +205,12 @@ func _avenues():
 			var z = j*100 + 50
 			ground(x,z,68,76,"8d8c88",.12)
 			var park = (i*3+j)%7==0 or (i==-1 and j==1)
-			if park:
+			if i==-1 and j==0:
+				ground(x,z,67,75,"53734a",.28)
+				# Keep generation of all subsequent blocks stable.
+				rng.randi_range(4,11)
+				for j1 in 4: rng.randf()
+			elif park:
 				ground(x,z,67,75,"53734a",.28)
 				for k in 12:
 					_trees(x+rng.randf_range(-27,27),z+rng.randf_range(-28,28),1.26)
@@ -229,6 +241,9 @@ func _block(x: float,z: float,wid: float,dep: float,n: int,stone: bool):
 	if x==0: style=4
 	var color = ["64919c","c3ae93","934e38","d4cfc2","40505f","7c867c"][style]
 	var trim = ["a2bfbe","995e42","54372b","5a6c58","e1d3b9","ac7138"][style]
+	if style==0 and stone: color="739598"
+	if style==1 and x<0: color="e2d6c6"
+	if style==2 and z<0: color="ac694e"
 	var column = sections.size()
 	for f in n:
 		var y = f*5.1+2.55
@@ -449,13 +464,18 @@ func _windmill(x,z):
 		piece("tube",p+Vector3.UP*k,Vector3(10.47,.65,10.47),"563e32")
 	var hub=p+Vector3(0,17,6.4)
 	piece("ball",hub,Vector3.ONE*2.42,"573e32")
+	var rotor=Batch.new()
+	rotor.position=hub
+	add_child(rotor)
+	rotors.append([rotor,active])
 	for k in 4:
 		var a = k*PI*.5+.64
 		var d = Vector3.UP.rotated(Vector3.BACK,a)
 		var n = Vector3.RIGHT.rotated(Vector3.BACK,a)
-		beam(hub,hub+d*13,.51,"49362a")
-		box(hub+d*8.15+n*1.1,Vector3(2.19,9.42,.23),"d7bb93",Vector3(0,0,a))
-		for t in range(4,14,2): beam(hub+d*t,hub+d*t+n*2.24,.25,"694939")
+		rotor.beam(Vector3.ZERO,d*13,.51,"49362a")
+		rotor.box(d*8.15+n*1.1,Vector3(2.19,9.42,.23),"d7bb93",Vector3(0,0,a))
+		for t in range(4,14,2): rotor.beam(d*t,d*t+n*2.24,.25,"694939")
+	rotor.bake()
 
 # A loop in map coordinates. The bus and pedestrian routes share this plan.
 func avenue():
@@ -580,10 +600,7 @@ func _works():
 				landscape.box(Vector3(s*131,.31,z+j),Vector3(6,.41,1.2),"59483d")
 		for x in [-1.5,1.5]:
 			for s in [-1,1]: landscape.box(Vector3(s*131+x,.63,z),Vector3(.24,.32,200),STEEL)
-		for j in 4:
-			var q=Vector3(131,2.55,z+j*17)
-			landscape.box(q,Vector3(4.6,3.5,15.6),["854039","426057","a68d43","43566d"][j])
-			for k in [-5,5]: landscape.box(q+Vector3(0,-1.79,k),Vector3(4.2,1.5,2.3),DARK)
+
 	_hangar(0,-235,7,"cc6c38")
 	for s in [-1,1]:
 		for j in range(-385,415,26):
@@ -611,10 +628,10 @@ func _port():
 		else:
 			for i in 4: g.box(Vector3(154,.28,z+i*11),Vector3(29,.68,4.7),"836b4f")
 	_hangar(0,-290,4,"388694")
-	_ship(Vector3(346,0,53))
 
-func _ship(p):
-	var g=landscape
+
+func _ship(p,g=null):
+	if not g: g=landscape
 	for j in 6:
 		g.box(p+Vector3(j*5-10,2.1,0),Vector3(63-j*6,6,18-j*1.39),"2b3943")
 	g.box(p+Vector3.UP*5.18,Vector3(63,.37,17),"9c6945")
@@ -710,8 +727,213 @@ func _viaduct():
 			for j in 6: g.box(Vector3(x-16+j*5.6,42,z+5.1*s),Vector3(.18,1.38,.19),STEEL)
 		for j in [-2,2]:
 			g.box(Vector3(x,41.57,z+j),Vector3(34,.16,.23),"343633")
-		if i in [1,2,3]:
-			g.box(Vector3(x,43.56,z),Vector3(33,4,5.42),"b25634")
-			g.box(Vector3(x,44.24,z),Vector3(32.1,1.36,5.52),DARK)
-			g.box(Vector3(x,45.67,z),Vector3(33,.6,5.56),"c2bbae")
-			for a in range(-15,16,3): g.box(Vector3(x+a,44.25,z),Vector3(.31,1.36,5.57),"ad512f")
+
+# Moving landmarks are small instanced meshes. The landscape is never rebaked per frame.
+var rotors=[]
+var wheel
+var gondolas=[]
+var traffic_prop
+var time_map=0.
+var signal_head
+var train_width=0.
+
+
+
+func _landmarks():
+	var g=landscape
+	match site:
+		0:
+			for s in [-1,1]:
+				for i in range(-19,20):
+					var p=Vector3(s*26,.35,i*21.5)
+					g.box(p,Vector3(.34,.72,.34),DARK)
+					g.piece("ball+",p+Vector3.UP*.43,Vector3(.5,.31,.5),"8bdcfc" if i%5 else "ffb942")
+				for i in 4:
+					var p=Vector3(s*32,0,-291+i*173)
+					g.piece("tube",p+Vector3.UP*5.,Vector3(.21,10,.21),"e1dfd1")
+					g.piece("ring",p+Vector3.UP*9.5,Vector3(1.69,.98,1.69),"b93929",Vector3(0,0,PI*.5))
+					for b in 6:
+						g.piece("tube",p+Vector3(.42+b*.83,9.5-b*.18,0),Vector3(1.6-.15*b,.86,1.6-.15*b),BONE if b%2 else "e35632",Vector3(0,0,1.35))
+			# Covered, glazed terminal with a cantilevered roof and two boarding galleries.
+			var p=Vector3(298,0,314)
+			_start(p+Vector3.UP*9,Vector3(100,18,42))
+			piece("glass",p+Vector3.UP*9,Vector3(99,18,41),"346078")
+			for i in range(-6,7):
+				for s in [-1,1]:
+					var leg=p+Vector3(i*8,0,s*21)
+					beam(leg,leg+Vector3(0,20,s*6),.75,"eae8d9")
+				box(p+Vector3(i*8,19,0),Vector3(8.13,1.32,61),"c8c9bc",Vector3(.0,.0,.13 if i%2 else -.13))
+			for j in [5,11,16]:
+				box(p+Vector3.UP*j,Vector3(101,.41,42.7),BONE)
+			_finish()
+		1:
+			_fairground(Vector3(-49,0,50))
+			for z in [-400,-200,0,200,400]:
+				for s in [-1,1]:
+					var post=Vector3(312,0,z+s*8.6)
+					g.box(post,Vector3(1.,25.,1.),BONE)
+					for i in range(-5,6):
+						if i: g.beam(post+Vector3.UP*12.3,post+Vector3(i*4.9,1,0),.134,"d8ddd6")
+					g.piece("lamp",post+Vector3.UP*12.5,Vector3(.9,.6,.9),GOLD)
+			# Curved roofs and diagonal trusses over a glass riverside arcade.
+			for i in range(-4,5):
+				var z=i*98.
+				for s in [-1,1]:
+					var p=Vector3(349,0,z+17*s)
+					g.piece("stone",p+Vector3.UP*3.1,Vector3(16,6.2,15),"ac8865")
+					g.piece("glass",p+Vector3(-8,3.8,0),Vector3(.45,3.,13.5),"365976")
+					g.box(p+Vector3.UP*6.4,Vector3(18,.76,17),BONE,Vector3(.0,.0,s*.14))
+			_ship_route(312)
+		2:
+			for s in [-1,1]:
+				for z in [-340,-152,155,338]:
+					for i in 7:
+						var p=Vector3(s*(123+i*11),1.85,z+8.*sin(i*4.1))
+						g.piece("tube",p,Vector3(4.,4.7,4.),"c6a262",Vector3(PI*.5,0,.4))
+						for k in [-1,1]:
+							g.piece("tube",p+Vector3.UP.rotated(Vector3.RIGHT,PI*.5)*k*1.35,Vector3(4.05,.14,4.05),"79583f",Vector3(PI*.5,0,.4))
+				# Glazed nursery runs and an orchard.
+				for j in 3:
+					var p=Vector3(267*s,0,215+18*j)
+					_start(p+Vector3.UP*3.2,Vector3(36,6.4,13))
+					piece("glass",p+Vector3.UP*2.35,Vector3(36,4.7,13),"7aa399")
+					for a in [-1,1]:
+						piece("glass",p+Vector3(0,5.87,a*3.23),Vector3(36, .44,7.05),"a7c7b9",Vector3(a*.36,0,0))
+						for b in range(-18,19,3):
+							beam(p+Vector3(b,4.65,a*6.64),p+Vector3(b,7.3,0),.19,BONE)
+					_finish()
+		3:
+			_train(false)
+			for s in [-1,1]:
+				for z in [-296,-80,123,310]:
+					var p=Vector3(115*s,0,z)
+					for j in [-1,1]:
+						g.box(p+Vector3(j*17,8,0),Vector3(1.6,16,2),STEEL)
+						g.beam(p+Vector3(j*17,10,0),p+Vector3(j*11,16,0),1.08,"b47332")
+					g.box(p+Vector3.UP*16.4,Vector3(48,2.1,3.1),"cb8b38")
+					for j in range(-10,11,2):
+						g.box(p+Vector3(j*2,16.5,1.6),Vector3(1.,1.8,.12),DARK,Vector3(0,0,.39))
+			# Slender service walkways visually break up the repeating factory roofline.
+			for z in [-281,-81,119,319]:
+				var p=Vector3(0,23,z)
+				for s in [-1,1]:
+					g.piece("tube",p+Vector3(0.,-.4,s*1.31),Vector3(1.2,75.,1.2),"94887b",Vector3(0.,0.,PI*.5))
+					for i in range(-7,8):
+						g.box(p+Vector3(i*5,1,s*2.2),Vector3(.16,2.4,.16),"dd912a")
+					g.box(p+Vector3(0,2.16,s*2.2),Vector3(74,.13,.14),"dd912a")
+				g.box(p,Vector3(74,.39,4.6),STEEL)
+		4:
+			_train(true)
+			for s in [-1,1]:
+				var cliff=Vector3(s*179-17,0,63)
+				for j in range(-4,5):
+					var angle=j*PI*.11
+					var ledge=cliff+Vector3(0,44+cos(angle)*9,sin(angle)*9)
+					g.piece("stone",ledge,Vector3(26,3.81,3.65),"756655",Vector3(angle,0,0))
+				for i in range(-2,3):
+					var at=cliff+Vector3(s*(i*6+19),41,0)
+					g.piece("leaf",at+Vector3(0,16,0),Vector3(30,18,44),"665e53")
+		5:
+			_ship_route(340.)
+			var p=Vector3(193,0,260)
+			g.piece("tube",p,Vector3(35,3,35),"645f52")
+			_start(p+Vector3.UP*19,Vector3(12,38,12))
+			for j in 6:
+				piece("tube",p+Vector3.UP*(4.3+j*5.7),Vector3(14.-j,5.75,14.-j),BONE if j%2==0 else "ac3d29")
+			piece("tube",p+Vector3.UP*36,Vector3(14.,1,14.),DARK)
+			piece("tube",p+Vector3.UP*39,Vector3(8.,6,8.),"345570")
+			piece("cone",p+Vector3.UP*43.6,Vector3(12.,4.,12.),"903827")
+			for i in 24:
+				var pos=p+Vector3(6.6,37,0).rotated(Vector3.UP,i*TAU/24.)
+				box(pos,Vector3(.15,2,.15),BONE)
+			piece("ring",p+Vector3.UP*38,Vector3(13.45,1.8,13.45),BONE)
+			signal_head=Batch.new()
+			signal_head.position=p+Vector3.UP*39
+			add_child(signal_head)
+			signal_head.piece("ball+",Vector3(4.,0,0),Vector3(2.,2.8,2.8),"fff3ab")
+			signal_head.bake(false)
+			_finish()
+			for i in range(-18,19):
+				var v=Vector3(295,.18,i*24.)
+				g.piece("cone",v,Vector3(2.4,3.8,2.4),"d84a26")
+				g.piece("lamp",v+Vector3.UP*2.2,Vector3(.42,.64,.42),"ff8917")
+
+func _fairground(p):
+	var g=landscape
+	var center=p+Vector3.UP*27
+	_start(center,Vector3(8.,8.,5.))
+	for k in [-1,1]:
+		for s in [-1,1]:
+			beam(p+Vector3(s*14,0,k*5),center+Vector3(0,0,k*2),1.21,BONE)
+	piece("tube",center,Vector3(6.,8,6.),HOT,Vector3(PI*.5,0,0))
+	_finish()
+	wheel=Batch.new()
+	add_child(wheel)
+	wheel.position=center
+	for i in 20:
+		var a=Vector3(0,23,0).rotated(Vector3.BACK,TAU*i/20.)
+		var b=a.rotated(Vector3.BACK,TAU/20.)
+		for s in [-1,1]:
+			var offset=Vector3(0,0,s*1.78)
+			wheel.beam(offset,a+offset,.23,"ddcabc")
+			wheel.beam(a+offset,b+offset,.44,BONE)
+			wheel.piece("lamp",a+offset,Vector3.ONE*.99,"ffd997")
+		var car=Batch.new()
+		wheel.add_child(car)
+		car.position=a
+		car.box(Vector3.DOWN*2,Vector3(3.2,2.,2.77),"28404c")
+		var col=["b8482e","f8b640","387581"][i%3]
+		car.box(Vector3.DOWN*3,Vector3(3.3,1.,2.83),col)
+		car.box(Vector3.DOWN*.5,Vector3(3.41,.4,2.91),col)
+		car.bake(false)
+		gondolas.append(car)
+	wheel.bake()
+	g.box(p+Vector3.UP*.42,Vector3(38,.92,14),"907868")
+
+func _ship_route(x):
+	traffic_prop=Batch.new()
+	add_child(traffic_prop)
+	_ship(Vector3.ZERO,traffic_prop)
+	traffic_prop.rotation.y=PI*.5
+	traffic_prop.position.x=x
+	traffic_prop.scale=Vector3.ONE*(.53 if site==1 else 1.)
+	traffic_prop.bake()
+
+func _train(mountain):
+	traffic_prop=Batch.new()
+	add_child(traffic_prop)
+	train_width=22. if mountain else 16.
+	for i in (4 if mountain else 7):
+		var p=Vector3(-i*train_width,2.53,0)
+		var g=traffic_prop
+		g.box(p,Vector3(train_width-.64,3.48,4.3),"bb4829" if mountain else ["b75b35","3f7371","ad8948","51677d"][i%4])
+		g.box(p+Vector3.UP*1.78,Vector3(train_width-.6,.25,4.31),BONE)
+		if mountain or i==0:
+			for j in range(-3,4):
+				g.piece("glass",p+Vector3(j*train_width/7.,.5,0),Vector3(train_width/7.-.35,1.31,4.38),"274251")
+			g.piece("lamp",p+Vector3(train_width*.5-.28,-.38,0),Vector3(.33,.51,3.1),"ffde94")
+		else:
+			for j in range(-6,7): g.box(p+Vector3(j,0,0),Vector3(.21,3.45,4.49),"473e32")
+		for s in [-1,1]:
+			g.box(p+Vector3(s*train_width*.32,-1.85,0),Vector3(3.1,1.25,4.),DARK)
+	traffic_prop.bake()
+	if not mountain: traffic_prop.rotation.y=PI*.5
+
+func tick(dt:float):
+	super.tick(dt)
+	time_map+=dt
+	for rotor in rotors:
+		rotor[0].visible=sections[rotor[1]].intact
+		rotor[0].rotation.z+=dt*.32
+	if wheel:
+		wheel.rotation.z=.061*time_map
+		for basket in gondolas: basket.rotation.z=-wheel.rotation.z
+	if traffic_prop:
+		match site:
+			1,5:
+				traffic_prop.position.z=473.-fposmod(time_map*7.+(380. if site==5 else 560.),950.)
+				traffic_prop.position.y=.12*sin(time_map*1.32)-.45
+				traffic_prop.rotation.x=.021*sin(time_map*.87)
+			3: traffic_prop.position=Vector3(131,.6,556.-fposmod(434.+time_map*20.,1220.))
+			4: traffic_prop.position=Vector3(-195.+fposmod(220.+time_map*17.,470.),41.62,63)
+	if signal_head: signal_head.rotation.y=time_map*1.73

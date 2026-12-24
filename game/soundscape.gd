@@ -21,18 +21,22 @@ func init(g):
 			AudioServer.set_bus_name(AudioServer.bus_count-1,bus)
 	if not AudioServer.get_bus_effect_count(0):
 		AudioServer.add_bus_effect(0,AudioEffectLimiter.new())
-	for key in LOOPS+["steps","door","tap","wood","fall"]:
+	for key in LOOPS+MOTORS+["blast","steps","door","tap","wood","fall"]:
 		var stream = load("res://audio/"+key+".ogg")
 		assert(stream and stream.get_length()>.1)
-		stream.loop = key in LOOPS
+		stream.loop = key in LOOPS or key in MOTORS
 		library[key]=stream
-		if stream.loop and key!="engine":
+		if key in LOOPS and key!="engine":
 			var a=AudioStreamPlayer.new()
 			a.stream=stream
 			a.bus="Ambience" if key!="rush" else "Effects"
 			a.volume_db=-74
 			add_child(a)
 			beds[key]=a
+	for channel in [motor,blast]:
+		channel.bus="Effects"
+		add_child(channel)
+	blast.stream=library.blast
 	click.bus="Controls"
 	click.stream=library.tap
 	click.volume_db=-9
@@ -75,12 +79,14 @@ func clear_street():
 
 func update(dt:float,paused:bool):
 	t+=dt
+	power(dt,paused)
 	var site=game.site
-	var flying=game.phase==game.Phase.FLIGHT or game.replay
+	var flying=game.phase==game.Phase.FLIGHT or game.replay or (game.director.running and game.director.fired)
 	var wet=game.lighting.wet
 	var wanted={"wind":.22 if site==4 else .11,"grove":.23 if site in [2,4] else .055,
 		"surf":.39 if site==5 else 0.,"mill":.27 if site in [0,3] else .0,
 		"city":.23 if site in [1,5] else .0,"rain":wet*.45,"rush":(.48 if game.fast else .3) if flying else .0}
+	for k in wanted: wanted[k]*=1.-.74*smoothstep(.0,.75,duck)
 	wanted.grove*=1.-game.lighting.lamps
 	for key in beds:
 		var a=beds[key]
@@ -110,6 +116,56 @@ func update(dt:float,paused:bool):
 		if a.volume_db< -58 and gain==0: a.stop()
 
 func quiet():
+	reset_engine()
 	clear_street()
 	click.stop()
 	for a in beds.values(): a.stop()
+
+const MOTORS=["pulse","whine","howl","prop"]
+var motor=AudioStreamPlayer.new()
+var blast=AudioStreamPlayer.new()
+var engine_level=.0
+var duck=.0
+var detonations=0
+
+func enter_flight():
+	reset_engine()
+	motor.stream=library[MOTORS[game.model]]
+	motor.pitch_scale=.72
+	motor.volume_db=-28.
+	motor.play()
+
+func reset_engine():
+	motor.stop()
+	blast.stop()
+	duck=.0
+	engine_level=.0
+
+func detonate(where:Vector3):
+	# A dedicated centered transient keeps the boom clear on phones even from a wide shot.
+	motor.stop()
+	engine_level=.0
+	detonations+=1
+	duck=1.25
+	blast.pitch_scale=[.87,1.04,.94,1.12][game.model]
+	blast.volume_db=-.9
+	blast.play()
+	cue("fall",where)
+
+func power(dt,paused):
+	duck=maxf(.0,duck-dt)
+	motor.stream_paused=paused
+	blast.stream_paused=paused
+	if paused: return
+	if not motor.playing: return
+	var ratio=clampf(game.speed/game.plane.PACE[game.model],0.,1.72)
+	var rate=.69+ratio*.34
+	var strength=.51+ratio*.22
+	if game.director.active:
+		var separation=game.camera.position.distance_to(game.plane.position)
+		strength*=clampf(24./maxf(24.,separation),.22,1.)
+		if game.director.progress>.86: rate*=.81
+	if game.slow: rate*=.76
+	motor.pitch_scale=lerpf(motor.pitch_scale,rate,1.-exp(-dt*9.))
+	engine_level=lerpf(engine_level,strength,1.-exp(-dt*12.))
+	motor.volume_db=linear_to_db(maxf(.001,engine_level))

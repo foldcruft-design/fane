@@ -184,7 +184,7 @@ func update(dt):
 		car.glow.visible=game.lighting.lamps>.32
 	for i in people.size():
 		var a=people[i]
-		var near=eye.distance_squared_to(a.pos)<10000.
+		var near=eye.distance_squared_to(a.pos)<pow(108.+quality*25.,2)
 		a.node.visible=i<8+quality*4 and near
 		if i>=8+quality*4: continue
 		if not near and (steps+i)%6: continue

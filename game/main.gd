@@ -3,7 +3,8 @@ const Craft = preload("res://craft.gd")
 const District = preload("res://places.gd")
 const Burst = preload("res://burst.gd")
 const Console = preload("res://console.gd")
-enum Phase { DECK, FLIGHT, IMPACT, PAUSED, SETUP, ATLAS, TOUR, LAB }
+enum Phase { DECK, FLIGHT, IMPACT, PAUSED, SETUP, ATLAS, TOUR, LAB, CAB, CINEMA }
+var director=preload("res://director.gd").new()
 const START = Vector3(0,12,215)
 var phase := Phase.DECK
 var sound=preload("res://soundscape.gd").new()
@@ -61,6 +62,8 @@ var turn_rate := .0
 var inspect := Vector2.ZERO
 var inspected := false
 var cruise_roll := .0
+var bank_velocity=.0
+var chase_offset=Vector3.ZERO
 var left_hand := false
 var shake := true
 var assist := true
@@ -77,6 +80,7 @@ func _ready():
 	add_child(lighting)
 	lighting.build()
 	add_child(camera)
+	director.create(self)
 	add_child(sound)
 	sound.init(self)
 	add_child(wake)
@@ -163,6 +167,7 @@ func apply_quality():
 	get_viewport().scaling_3d_scale=[.65,.81,.94,1.][quality]
 	if detail: detail.detail=quality
 	if town: town.quality=quality
+	if district: district.detail_level=quality
 	lighting.sun.directional_shadow_max_distance=[50,94,168,230][quality]
 
 func load_site(id: int):
@@ -179,7 +184,7 @@ func load_site(id: int):
 	town=preload("res://town.gd").new()
 	add_child(town)
 	town.build(self)
-	town.visible=phase in [Phase.ATLAS,Phase.TOUR]
+	town.visible=phase in [Phase.ATLAS,Phase.TOUR,Phase.FLIGHT,Phase.IMPACT,Phase.CAB,Phase.CINEMA]
 	last_lamps=-1.
 	district.set_lamps(lighting.lamps)
 	apply_quality()
@@ -189,7 +194,13 @@ func set_light(id: int):
 	lighting.arrange(id,testing)
 	district.set_lamps(lighting.lamps)
 
+func cockpit():
+	_clear_mode()
+	director.prepare()
+
 func _clear_mode():
+	director.leave()
+	sound.reset_engine()
 	wake.clear()
 	ui.release_all()
 	plane.hide()
@@ -262,7 +273,7 @@ func workshop():
 
 func pause_menu():
 	resume=phase
-	phase=Phase.PAUSED if resume in [Phase.TOUR,Phase.FLIGHT,Phase.LAB] else Phase.SETUP
+	phase=Phase.PAUSED if resume in [Phase.TOUR,Phase.FLIGHT,Phase.LAB,Phase.CINEMA,Phase.CAB] else Phase.SETUP
 	if lab: lab.process_mode=Node.PROCESS_MODE_DISABLED
 	ui.release_all()
 	ui.queue_redraw()
@@ -317,10 +328,15 @@ func deck():
 	ui.queue_redraw()
 
 func launch():
+	town.show()
+	director.leave()
+	sound.enter_flight()
 	wake.clear()
 	phase = Phase.FLIGHT
 	turn_rate=0.
 	cruise_roll=0.
+	bank_velocity=0.
+	chase_offset=Vector3.ZERO
 	input_axis = Vector2.ZERO
 	look_offset = Vector2.ZERO
 	deck_platform.hide()
@@ -333,7 +349,7 @@ func launch():
 	pitch = 0
 	distance = 0
 	elapsed = 0
-	speed = plane.PACE[model]*.53
+	speed = plane.PACE[model]*.36
 	replay = false
 	course = [Transform3D(Basis.IDENTITY,START)]
 	record_step = 0
@@ -356,15 +372,19 @@ func follow(dt: float, snap = false):
 		var y = 4.8 if view==2 or replay else 2.85
 		var offset = -forward*dist+Vector3.UP*y
 		offset = offset.rotated(plane.basis.x,look_offset.y).rotated(Vector3.UP,look_offset.x)
-		var point = plane.position+offset
-		point.y = maxf(1.45,point.y)
-		camera.position = point if snap else camera.position.lerp(point,1-exp(-dt*11))
+		# Filter the relative arm, not the world position, so boost never doubles its length.
+		if snap or chase_offset.is_zero_approx(): chase_offset=offset
+		else: chase_offset=chase_offset.lerp(offset,1.-exp(-dt*11.))
+		camera.position=plane.position+chase_offset
+		var minimum=1.45+(district.hill_height(camera.position.x,camera.position.z) if site==4 else .0)
+		camera.position.y=maxf(minimum,camera.position.y)
 		var obstruct = district.sweep(plane.position,camera.position)
 		if obstruct!=Vector3.INF: camera.position = obstruct.lerp(plane.position,.18)
 		var focus = plane.position+forward*7.0*clampf(1.-look_offset.length()*1.8,0,1)
 		if camera.position.distance_squared_to(focus)>.001:
 			camera.look_at(focus,Vector3.UP.lerp(up,.24))
-	camera.fov = lerpf(camera.fov,78.0 if fast else 64.0,1-exp(-dt*5))
+	var rush=clampf(speed/plane.PACE[model],.0,1.72)
+	camera.fov=lerpf(camera.fov,56.+rush*10.+(4. if fast else .0),1.-exp(-dt*5.2))
 	shadow.visible = not high and plane.position.y<42
 	shadow.position = Vector3(plane.position.x,.35,plane.position.z)
 	shadow.rotation.y = yaw
@@ -376,7 +396,8 @@ func fly(dt: float, axis: Vector2):
 	input_axis = input_axis.lerp(desired,1-exp(-dt*(24. if stopping else 14.)))
 	axis = input_axis
 	var sensitivity_factor: float = [.67,1.0,1.42][sensitivity]
-	var turn = -axis.x*plane.TURN[model]*sensitivity_factor
+	var turn = -axis.x*plane.TURN[model]*sensitivity_factor*(.93+clampf(speed/plane.PACE[model],.0,1.)*.22)
+	turn*=1.-.15*maxf(0.,speed/plane.PACE[model]-1.)
 	turn_rate = lerpf(turn_rate,turn,1.-exp(-dt*(24. if stopping else 14.)))
 	yaw += turn_rate*dt
 	var target_pitch = clampf(axis.y*(1 if invert else -1)*sensitivity_factor,-1.1,1.1)
@@ -384,16 +405,18 @@ func fly(dt: float, axis: Vector2):
 		pitch = lerpf(pitch,target_pitch,1-exp(-dt*6.7))
 	else:
 		pitch = clampf(pitch+target_pitch*dt*1.23,-1.13,1.13)
-	cruise_roll=lerpf(cruise_roll,-axis.x*.72,1.-exp(-dt*6.))
+	var bank_limit=[.69,.88,.57,.97][model]
+	bank_velocity+=dt*((-axis.x*bank_limit-cruise_roll)*104.-bank_velocity*16.8)
+	cruise_roll+=bank_velocity*dt
 	roll = cruise_roll+.045*sin(clock*2.7)*absf(axis.x)
-	speed = lerpf(speed,plane.PACE[model]*(1.72 if fast else 1.0),1-exp(-dt*2.35))
+	var throttle=(1.61 if fast else 1.)-.115*absf(cruise_roll)-.13*sin(pitch)
+	speed=lerpf(speed,plane.PACE[model]*throttle,1.-exp(-dt*(2.5 if fast else 1.78)))
 	plane.rotation = Vector3(pitch,yaw,roll)
 	var old = plane.position
 	var next = old-plane.basis.z*speed*dt
 	var point = district.sweep(old,next)
 	if point==Vector3.INF and next.y<.64:
-		point = next
-		point.y = .64
+		point=old.lerp(next,clampf((old.y-.64)/maxf(.0001,old.y-next.y),0.,1.))
 	plane.position = next if point==Vector3.INF else point
 	distance += old.distance_to(plane.position)
 	record_step += dt
@@ -413,6 +436,7 @@ func fly(dt: float, axis: Vector2):
 func crash(point: Vector3):
 	wake.clear()
 	phase = Phase.IMPACT
+	town.show()
 	elapsed = 0
 	impact = point
 	plane.hide()
@@ -425,11 +449,14 @@ func crash(point: Vector3):
 	last_break = district.broken - before
 	burst = Burst.new()
 	add_child(burst)
-	burst.start(point)
-	sound.cue("fall",point)
+	burst.start(point,district.face,quality)
+	sound.detonate(point)
 	_impact_camera()
 
 func _impact_camera():
+	if director.active:
+		director.impact_view()
+		return
 	var heading = yaw
 	var wall = district.face
 	if absf(wall.x)+absf(wall.z)>.5:
@@ -450,16 +477,19 @@ func _impact_camera():
 
 func toggle_pause():
 	if replay:
+		sound.reset_engine()
 		replay = false
 		plane.hide()
 		shadow.hide()
 		_impact_camera()
-	elif phase in [Phase.FLIGHT,Phase.TOUR,Phase.LAB]: pause_menu()
+	elif phase in [Phase.FLIGHT,Phase.TOUR,Phase.LAB,Phase.CINEMA,Phase.CAB]: pause_menu()
 	elif phase in [Phase.PAUSED,Phase.SETUP]:
 		phase=resume
 		if lab: lab.process_mode=Node.PROCESS_MODE_INHERIT
 		input_axis=Vector2.ZERO
-	elif phase==Phase.IMPACT: deck()
+	elif phase==Phase.IMPACT:
+		if director.active: cockpit()
+		else: deck()
 	elif phase==Phase.DECK: atlas()
 	ui.release_all()
 	ui.queue_redraw()
@@ -469,7 +499,7 @@ func _notification(what):
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if phase==Phase.ATLAS: get_tree().quit()
 		else: toggle_pause()
-	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and phase in [Phase.TOUR,Phase.FLIGHT,Phase.LAB]:
+	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and phase in [Phase.TOUR,Phase.FLIGHT,Phase.LAB,Phase.CINEMA,Phase.CAB]:
 		toggle_pause()
 
 func _unhandled_key_input(ev):
@@ -478,13 +508,17 @@ func _unhandled_key_input(ev):
 		KEY_ESCAPE,KEY_P: toggle_pause()
 		KEY_R: deck()
 		KEY_SPACE:
-			if phase in [Phase.DECK,Phase.IMPACT]: launch()
+			if director.active and phase in [Phase.CAB,Phase.IMPACT]: director.start()
+			elif phase in [Phase.DECK,Phase.IMPACT]: launch()
 		KEY_C:
-			view = (view+1)%3
+			if phase==Phase.CINEMA: director.shot=(director.shot+1)%5
+			elif phase==Phase.IMPACT and director.active: director.after=(director.after+1)%4
+			else: view = (view+1)%3
 			save_options()
 		KEY_1,KEY_2,KEY_3,KEY_4:
-			if phase==Phase.DECK:
+			if phase in [Phase.DECK,Phase.CAB]:
 				select(ev.keycode-KEY_1)
+				if director.active: director.focus()
 				save_options()
 
 func _process(delta):
@@ -511,7 +545,8 @@ func step(dt: float):
 			district.set_lamps(last_lamps)
 		sky_frame=.0
 	detail.refresh(dt)
-	if town.visible: town.update(dt)
+	if town.visible:
+		town.update(dt)
 	if phase==Phase.FLIGHT:
 		slow = ui.held.has("slow") or Input.is_key_pressed(KEY_F)
 		fast = ui.held.has("boost") or Input.is_key_pressed(KEY_SHIFT)
@@ -519,8 +554,16 @@ func step(dt: float):
 	clock += dt
 	elapsed += dt
 	district.tick(dt)
+	if district.fallout>3:
+		if phase==Phase.IMPACT and elapsed>.33: sound.cue("fall",district.shock_at)
+		district.fallout=0
 	if burst: burst.update_burst(dt)
-	if phase==Phase.ATLAS:
+	if phase==Phase.CAB:
+		plane.animate(clock,false,false)
+	elif phase==Phase.CINEMA:
+		slow=ui.held.has("slow") or Input.is_key_pressed(KEY_F)
+		director.tick(dt)
+	elif phase==Phase.ATLAS:
 		_panorama()
 	elif phase==Phase.LAB:
 		lab.update(dt)
@@ -540,6 +583,12 @@ func step(dt: float):
 		var idx = int(playback)
 		if idx>=course.size()-1:
 			toggle_pause()
+			elapsed=0.
+			if burst: burst.free()
+			burst=Burst.new()
+			add_child(burst)
+			burst.start(impact,district.face,quality)
+			sound.detonate(impact)
 		else:
 			plane.transform = course[idx].interpolate_with(course[idx+1],playback-idx)
 			plane.animate(clock,true,false)

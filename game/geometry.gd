@@ -22,7 +22,7 @@ func _mesh(kind: String) -> Mesh:
 			m.height = 1.0
 			m.radial_segments = 8
 			m.top_radius = .016
-		"dust","fire": m = QuadMesh.new()
+		"dust","fire","flash": m = QuadMesh.new()
 		"ball":
 			m = SphereMesh.new()
 			m.radial_segments = 24
@@ -60,9 +60,10 @@ func _mesh(kind: String) -> Mesh:
 		green.shader=preload("res://foliage.gdshader")
 		green.set_shader_parameter("leaves",noise_map())
 		m.material=green
-	if kind in ["dust","fire"]:
+	if kind in ["dust","fire","flash"]:
 		var dust = ShaderMaterial.new()
 		dust.shader = preload("res://smoke.gdshader") if kind=="dust" else preload("res://fire.gdshader")
+		if kind=="flash": dust.shader=preload("res://flash.gdshader")
 		dust.set_shader_parameter("grain",noise_map())
 		m.material = dust
 	if kind in ["tower","brick","stone","glass","ground","water","sward","zinc","bark"]: _finish_surface(m,kind)

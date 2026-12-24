@@ -1,16 +1,21 @@
 extends RefCounted
 # Discrete strips allow the same missing volume in the draw batches and collision tests.
-static func channel(center: Vector3,axis: int,length: float,radius: float) -> Array:
+static func channel(center: Vector3,axis: int,length: float,radius: float, chipped=false) -> Array:
 	var u = 0 if axis!=0 else 2
 	var v = 1 if axis!=1 else 2
 	var holes = []
-	for row in range(-3,4):
+	var steps=5 if chipped else 3
+	for row in range(-steps,steps+1):
 		var dim = Vector3.ZERO
 		dim[axis] = length
-		dim[u] = 2.*radius*sqrt(1.-pow(row/3.6,2))
-		dim[v] = radius*2/7.
+		dim[u] = 2.*radius*sqrt(1.-pow(row/(steps+.6),2))
+		dim[v] = radius*2/(steps*2+1.)
 		var p = center
 		p[v] += row*dim[v]
+		if chipped:
+			var key=center.x*.26+center.z*.712+center.y+row*2.15
+			dim[u]*=.98+.11*sin(key)+.058*cos(row*5.7)
+			p[u]+=radius*.105*cos(key*3.1)
 		holes.append(AABB(p-dim*.5,dim))
 	return holes
 
@@ -54,7 +59,11 @@ static func damage_batch(src,part: Array,cuts: Array,dst):
 	# Free-standing trim and rotated braces snap off rather than stretching into a box.
 	if not t.basis.orthonormalized().is_equal_approx(Basis.IDENTITY) or kind.trim_suffix("+") in ["ball","tube","ring","pine","cone"]: return true
 	for b in cut([bounds],cuts):
-		dst.piece(kind,b.get_center(),b.size,original[1].to_html(false))
+		var material=kind
+		# Do not wrap a whole storey of windows over a freshly exposed ledge.
+		if kind in ["tower","brick"] and (b.size.y<3.2 or minf(b.size.x,b.size.z)<1.9): material="stone"
+		var tint=original[1].darkened(.39) if material!=kind else original[1]
+		dst.piece(material,b.get_center(),b.size,tint.to_html(false))
 	return true
 
 static func bowl(at: Vector3,r: float):

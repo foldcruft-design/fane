@@ -4,7 +4,7 @@ func run(game,render: bool):
 	if render:
 		await _capture(game,"01-deck")
 		game.launch()
-		for i in 156: game.step(1./60)
+		for i in 87: game.step(1./60)
 		await _capture(game,"02-base")
 		for i in 290:
 			game.step(1./60)
@@ -24,7 +24,7 @@ func run(game,render: bool):
 		game.load_site(1)
 		game.launch()
 		game.aim = Vector2(.055,-.5)
-		for i in 165: game.step(1./60)
+		for i in 102: game.step(1./60)
 		await _capture(game,"05-city")
 		game.set_light(2)
 		await _capture(game,"06-night")
@@ -48,7 +48,7 @@ func run(game,render: bool):
 		await _capture(game,"07-delta")
 		game.launch()
 		game.aim = Vector2(-.071,-.33)
-		for i in 154: game.step(1./60)
+		for i in 99: game.step(1./60)
 		await _capture(game,"08-village")
 		game.toggle_pause()
 		await _capture(game,"09-options")
@@ -83,6 +83,31 @@ func run(game,render: bool):
 		game.lab.dismantle()
 		for i in 32: game.step(.032)
 		await _capture(game,"25-strip")
+		game.atlas()
+		game.load_site(1)
+		game.set_light(1)
+		game.select(1)
+		game.ui._action("sim")
+		await _capture(game,"26-cabin")
+		game.ui._action("preview")
+		await _capture(game,"27-marker")
+		game.ui._action("go")
+		for i in 38: game.step(.03)
+		await _capture(game,"28-count")
+		var d=game.director
+		for i in 4:
+			for j in 400:
+				game.step(.025)
+				if d.progress>=[.24,.47,.68,.982][i]: break
+			await _capture(game,["29-chase","30-track","31-top","32-close"][i])
+		for j in 80:
+			game.step(.017)
+			if game.phase==game.Phase.IMPACT: break
+		for j in 13: game.step(.019)
+		await _capture(game,"33-flash")
+		for j in 109: game.step(.036)
+		game.ui._action("post")
+		await _capture(game,"34-end")
 		game.sound.quiet()
 		await game.get_tree().create_timer(.22).timeout
 		game.get_tree().quit()
@@ -108,6 +133,10 @@ func run(game,render: bool):
 		for model in 4:
 			game.select(model)
 			game.launch()
+			assert(game.town.visible)
+			assert(game.sound.motor.stream==game.sound.library[game.sound.MOTORS[model]])
+			var car=game.town.cars[1]
+			var origin=car.node.position
 			game.toggle_pause()
 			game.step(.2)
 			assert(game.elapsed==0)
@@ -116,6 +145,7 @@ func run(game,render: bool):
 				game.step(1./60)
 				if game.phase==game.Phase.IMPACT: break
 			assert(game.phase==game.Phase.IMPACT and game.last_break>=2)
+			assert(game.town.visible and car.node.position!=origin)
 			assert(game.district.last_event=="Пролом")
 			assert(game.district.sweep(game.impact+Vector3.BACK*3.,game.impact+Vector3.FORWARD*57.)==Vector3.INF)
 			if site==1:
@@ -171,6 +201,8 @@ func run(game,render: bool):
 		game.toggle_pause()
 		assert(game.aim.is_zero_approx() and not game.fast)
 	await _world(game)
+	await _cinema(game)
+	await _audio(game)
 	game.sound.quiet()
 	await game.get_tree().create_timer(.31).timeout
 	print("FLIGHT TEST PASSED")
@@ -197,7 +229,7 @@ func _world(g):
 	print("MIX ",samples," peak ",signal_peak)
 	assert(signal_peak>.00001)
 	AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
-	assert(g.sound.library.size()==13)
+	assert(g.sound.library.size()==18)
 	for k in g.sound.library:
 		assert(g.sound.library[k].get_length()>.19)
 		assert(g.sound.library[k].instantiate_playback())
@@ -247,3 +279,130 @@ func _world(g):
 	g.step(.08)
 	assert(g.lighting.style!=old)
 	print("WORLD TEST PASSED")
+
+func _controls(g):
+	g.ui.queue_redraw()
+	await g.get_tree().process_frame
+	await g.get_tree().process_frame
+	var v=g.ui
+	var screen=Rect2(Vector2.ZERO,v.size).grow(1.)
+	for k in v.buttons:
+		assert(screen.encloses(v.buttons[k]),"outside screen "+k)
+		for other in v.buttons:
+			if other!=k: assert(not v.buttons[k].intersects(v.buttons[other]),"overlap "+k+" "+other)
+
+func _cinema(g):
+	g.lighting.cycle=false
+	g.lighting.mode=0
+	g.quality=2
+	g.apply_quality()
+	g.atlas()
+	await _controls(g)
+	assert(g.ui.buttons.has("sim"))
+	var center=g.ui.buttons.sim.get_center()
+	g.ui._gesture(0,center,true)
+	g.ui._gesture(0,center,false)
+	assert(g.phase==g.Phase.CAB and g.town.visible and g.director.cabin.visible)
+	await _controls(g)
+	var d=g.director
+	g.ui._action("cabmap")
+	assert(g.site==0)
+	g.ui._action("preview")
+	assert(d.overview)
+	g.ui._action("preview")
+	assert(not d.overview)
+	var shots=0
+	for site in 6:
+		if g.site!=site: g.ui._action("cabmap")
+		assert(site==g.site)
+		for choice in 2:
+			if choice!=d.target: g.ui._action("target")
+			for model in 4:
+				if model!=g.model:
+					g.select(model)
+					d.focus()
+				var prior=g.sound.detonations
+				g.ui._action("go")
+				g.step(.5)
+				assert(not d.fired and g.town.visible)
+				g.toggle_pause()
+				var t=d.timed
+				g.step(.2)
+				assert(t==d.timed)
+				g.toggle_pause()
+				if model==0:
+					var last=g.START
+					for j in 127:
+						var at=d.path.sample_baked((j+1.)*d.path.get_baked_length()/128,true)
+						assert(g.district.sweep(last,at)==Vector3.INF)
+						last=at
+				var seen={}
+				for i in 500:
+					g.step(.06)
+					if d.fired:
+						seen[d.actual]=true
+						assert(g.camera.position.is_finite() and g.camera.basis.is_finite())
+					if g.phase==g.Phase.IMPACT: break
+				assert(seen.size()==5 and g.phase==g.Phase.IMPACT)
+				assert(g.sound.detonations==prior+1 and g.last_break>=1)
+				assert(g.impact.is_equal_approx(d.marker) and g.district.last_event=="Пролом")
+				assert(g.district._nearest(d.marker)==null)
+				if not site and not model and not choice:
+					await _controls(g)
+					for i in 4:
+						g.ui._action("post")
+						g.step(.05)
+						assert(d.after==(i+1)%4)
+					g.ui._action("repeat")
+					assert(d.fired and g.district.broken==0)
+					await _controls(g)
+					for i in 5:
+						g.ui._action("shot")
+						g.step(.03)
+						assert(d.shot==(i+1)%5)
+					g.ui.held.slow=1
+					g.step(.05)
+					assert(g.slow)
+					g.ui.release_all()
+					for j in 360:
+						if not d.running: break
+						g.step(.05)
+					assert(g.phase==g.Phase.IMPACT and g.sound.detonations==prior+2)
+				shots+=1
+				g.ui._action("sim")
+				await g.get_tree().process_frame
+		print("Film set ",site," complete")
+	g.atlas()
+	assert(not d.active and not d.cabin.visible)
+	print(shots," CINEMA TESTS PASSED")
+
+func _audio(g):
+	g.sound.quiet()
+	await g.get_tree().create_timer(.25).timeout
+	var capture=AudioEffectCapture.new()
+	capture.buffer_length=.7
+	var bus=AudioServer.get_bus_index("Effects")
+	AudioServer.add_bus_effect(bus,capture)
+	var motor_set=[]
+	for i in 4:
+		g.select(i)
+		g.launch()
+		capture.clear_buffer()
+		await g.get_tree().create_timer(.25).timeout
+		var peak=0.
+		for frame in capture.get_buffer(capture.get_frames_available()): peak=maxf(peak,frame.length())
+		print("MOTOR ",i," peak ",peak)
+		assert(peak>.0001 and not motor_set.has(g.sound.motor.stream))
+		motor_set.append(g.sound.motor.stream)
+		g.sound.quiet()
+		await g.get_tree().create_timer(.1).timeout
+	capture.clear_buffer()
+	g.sound.detonate(Vector3(0,22,-560))
+	await g.get_tree().create_timer(.39).timeout
+	var peak=0.
+	for frame in capture.get_buffer(capture.get_frames_available()): peak=maxf(peak,frame.length())
+	print("BLAST peak ",peak)
+	assert(peak>.05)
+	AudioServer.remove_bus_effect(bus,AudioServer.get_bus_effect_count(bus)-1)
+	g.sound.quiet()
+	print("AUDIO TEST PASSED")

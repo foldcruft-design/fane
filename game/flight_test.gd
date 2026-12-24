@@ -15,6 +15,17 @@ func run(game,render: bool):
 		game.launch()
 		for i in 130: game.step(1./60)
 		await _capture(game,"05-dusk")
+		game.deck()
+		game.load_site(1)
+		game.lighting.arrange(2)
+		game.select(1)
+		await _capture(game,"06-polar")
+		game.launch()
+		game.aim = Vector2(.16,-.26)
+		for i in 168: game.step(1./60)
+		await _capture(game,"07-night")
+		game.toggle_pause()
+		await _capture(game,"08-pause")
 		game.get_tree().quit()
 		return
 	for site in 2:

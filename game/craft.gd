@@ -33,13 +33,7 @@ func _racer(glider: bool):
 		piece("tube",Vector3(0,0,z),Vector3(1.045,.056,1.045),STEEL,AXIS)
 	for s in [-1,1]:
 		var span = 2.18 if glider else 1.15
-		for i in 9:
-			var u = i/8.0
-			var x = (.38 + span*u) * s
-			var z = (.13 if glider else .8) + u*(1.12 if glider else .82)
-			var chord = lerpf(1.59, .54, u)
-			box(Vector3(x,0,z),Vector3(span*.135,.107,chord), trim if i>=7 else base,Vector3(0,-s*.16,0))
-			box(Vector3(x,.007,z-chord*.47),Vector3(span*.14,.12,.08),STEEL)
+		_wing(s,span,.13 if glider else .8,1.25 if glider else 1.62,base,trim)
 		box(Vector3((span+.38)*s,.135,1.24 if glider else 1.61),Vector3(.072,.42,.65),BONE,Vector3(-.39,0,-s*.24))
 		piece("box+",Vector3((span+.39)*s,.32,1.31 if glider else 1.7),Vector3(.11,.055,.31),RED if s<0 else CYAN)
 		box(Vector3(.5*s,0,-.55),Vector3(.06,.099,1.5),trim)
@@ -70,7 +64,8 @@ func _motor(pos: Vector3, k: float):
 	add_child(fire)
 	fire.position = pos + Vector3.BACK*.54*k
 	fire.piece("ball+",Vector3.BACK*.54*k,Vector3(.68,.68,1.4)*k,"fff4b1")
-	fire.piece("cone+",Vector3.BACK*1.28*k,Vector3(.71,2.4,.71)*k,"ff7638",AXIS)
+	fire.piece("cone+",Vector3.BACK*1.28*k,Vector3(.71,2.4,.71)*k,"ff933d",AXIS)
+	fire.piece("cone+",Vector3.BACK*2.08*k,Vector3(.4,2.18,.4)*k,"fff4b1",AXIS)
 	fire.bake(false)
 	plumes.append(fire)
 
@@ -104,3 +99,31 @@ func animate(t: float, flying: bool, boost: bool):
 	for fire in plumes:
 		fire.visible = flying
 		fire.scale.z = (1.7 if boost else .84) + sin(t*47)*.14
+
+func _wing(side: int,span: float,root_z: float,tip_z: float,base: String,trim: String):
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for interval in [[.0,.69,base],[.69,.75,BONE],[.75,1.,trim]]:
+		var v = []
+		for u in [interval[0],interval[1]]:
+			var x = (.38 + span*u) * side
+			var z = lerpf(root_z,tip_z,u)
+			var chord = lerpf(1.59,.54,u)
+			var depth = lerpf(.092,.04,u)
+			for sy in [-1,1]:
+				for sz in [-1,1]:
+					v.append(Vector3(x,depth*sy,z+sz*chord*.5))
+		for q in [[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3],[4,6,7,5]]:
+			var normal: Vector3 = (v[q[2]]-v[q[0]]).cross(v[q[1]]-v[q[0]]).normalized()*-side
+			st.set_normal(normal)
+			st.set_color(Color(STEEL if q[0]==0 and q[1]==2 else interval[2]))
+			for i in [0,1,2,2,3,0]:
+				st.add_vertex(v[q[i]])
+	var wing = MeshInstance3D.new()
+	wing.mesh = st.commit()
+	var mat = StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wing.material_override = mat
+	add_child(wing)

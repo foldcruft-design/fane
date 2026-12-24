@@ -76,18 +76,9 @@ func _coast():
 		var stripe = Vector3(rng.randf_range(-950,950),-2.48,rng.randf_range(-880,880))
 		if abs(stripe.x)>330 or abs(stripe.z)>503:
 			g.box(stripe,Vector3(rng.randf_range(3,34),.05,rng.randf_range(.4,2.1)),["42869a","528ea4","608fa1"][i%3])
-	for i in 72:
-		var a = TAU*i/72
-		var h = rng.randf_range(100,300)
-		var p = Vector3(cos(a),0,sin(a))*rng.randf_range(780,1080)
-		var shape = Vector3(rng.randf_range(295,590),h*1.6,rng.randf_range(305,520))
-		var r = Vector3(rng.randf_range(-.24,.24),a,0)
-		g.piece("rock",p,shape,["576776","47566b","414f5d"][i%3],r)
-		g.piece("rock",p+Basis.from_euler(r)*Vector3.UP*h*.62,shape*Vector3(.34,.235,.34),BONE if site==0 else "e5b081",r)
-	for i in 100:
-		var a = rng.randf()*TAU
-		g.piece("ball",Vector3(cos(a)*730,rng.randf_range(135,258),sin(a)*730),
-			Vector3(rng.randf_range(73,245),rng.randf_range(5,20),rng.randf_range(50,165)),"f0f3f5")
+	var hills = preload("res://ridges.gd").new()
+	add_child(hills)
+	hills.build(site)
 	for x in [-283,-163,-53,0,53,163,283]:
 		var wide = 34 if x == 0 else 17
 		g.box(Vector3(x,.025,-30),Vector3(wide,.05,931),"344350")
@@ -128,6 +119,16 @@ func _hangar(x: float,z: float,num: int,accent: String):
 			box(p+Vector3(s*21,h+.86,0),Vector3(1.5,.9,9),accent)
 		for k in range(-3,4):
 			box(p+Vector3(k*5,h+.78,0),Vector3(.32,.23,5.5),TIN)
+		if b>0 and b<5:
+			# Reinforcement visible when the front bays have broken away.
+			for s in [-1,1]:
+				var skin = p+Vector3.BACK*4.47*s
+				box(skin+Vector3.UP*(h*.5),Vector3(32,h-.48,.16),STEEL)
+				for k in range(-2,3):
+					box(skin+Vector3(k*7.65,h*.5,.1*s),Vector3(.34,h-.38,.36),TIN)
+					box(skin+Vector3(k*7.65,h-4,.1*s),Vector3(6.7,1.56,.36),GLASS)
+				for sign_x in [-1,1]:
+					beam(skin+Vector3(sign_x*15,1,.29*s),skin+Vector3(0,h-2,.29*s),.62,DARK)
 		if b==0 or b==5:
 			var sign_z = 1 if b==5 else -1
 			var f = p+Vector3.BACK*sign_z*4.55

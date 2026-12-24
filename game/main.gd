@@ -12,6 +12,7 @@ var plane: Craft
 var district: District
 var burst: Burst
 var ui: Console
+var wake = preload("res://wake.gd").new()
 var shadow: MeshInstance3D
 var clock := 0.0
 var elapsed := 0.0
@@ -44,6 +45,7 @@ func _ready():
 	add_child(lighting)
 	lighting.build()
 	add_child(camera)
+	add_child(wake)
 	camera.near = .115
 	camera.far = 1650
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -121,6 +123,7 @@ func _deck_pose():
 	shadow.visible = false
 
 func deck():
+	wake.clear()
 	phase = Phase.DECK
 	elapsed = 0
 	replay = false
@@ -131,6 +134,7 @@ func deck():
 	ui.queue_redraw()
 
 func launch():
+	wake.clear()
 	phase = Phase.FLIGHT
 	ui.release_all()
 	if burst: burst.free()
@@ -190,6 +194,8 @@ func fly(dt: float, axis: Vector2):
 		if course.size()>245: course.pop_front()
 		record_step = 0
 	plane.animate(clock,true,fast)
+	if view!=1: wake.tick(plane,dt,fast)
+	else: wake.clear()
 	follow(dt)
 	if point!=Vector3.INF:
 		crash(point)
@@ -197,6 +203,7 @@ func fly(dt: float, axis: Vector2):
 		deck()
 
 func crash(point: Vector3):
+	wake.clear()
 	phase = Phase.IMPACT
 	elapsed = 0
 	impact = point

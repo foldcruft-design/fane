@@ -31,8 +31,9 @@ func _mesh(kind: String) -> Mesh:
 			m.ring_segments = 8
 	var mat = StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.57
-	mat.metallic = 0.09
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.85
+	mat.metallic = 0.02
 	if kind.ends_with("+"):
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.material = mat

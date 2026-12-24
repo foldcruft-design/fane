@@ -17,6 +17,7 @@ var contacts := {}
 var stick = Vector2.ZERO
 var joy_id := -99
 var orbit_id := -99
+var look_id := -99
 var left := 0.0
 var right := 0.0
 var h := 720.0
@@ -36,6 +37,8 @@ func release_all():
 	contacts.clear()
 	joy_id = -99
 	orbit_id = -99
+	look_id = -99
+	game.look_goal = Vector2.ZERO
 	game.aim = Vector2.ZERO
 	game.fast = false
 	game.slow = false
@@ -46,6 +49,9 @@ func _gesture(id: int,p: Vector2, down: bool):
 			joy_id = -99
 			game.aim = Vector2.ZERO
 		if id==orbit_id: orbit_id = -99
+		if id==look_id:
+			look_id = -99
+			game.look_goal = Vector2.ZERO
 		if contacts.has(id):
 			var k = contacts[id]
 			contacts.erase(id)
@@ -66,12 +72,16 @@ func _gesture(id: int,p: Vector2, down: bool):
 		game.aim = ((p-stick)/88).limit_length()
 	elif game.phase==game.Phase.DECK:
 		orbit_id = id
+	elif game.phase==game.Phase.FLIGHT and look_id==-99:
+		look_id = id
 
 func _drag(id: int,p: Vector2,relative: Vector2):
 	if id==joy_id: game.aim = ((p-stick)/88).limit_length()
+	if id==look_id:
+		game.look_goal = (game.look_goal-relative*.0055).clamp(Vector2(-2.2,-.54),Vector2(2.2,.65))
 	if id==orbit_id:
 		game.orbit += relative.x*.009
-		game.elevation = clampf(game.elevation+relative.y*.005,-.19,.67)
+		game.elevation = clampf(game.elevation+relative.y*.005,-.14,.55)
 
 func _input(e):
 	if e is InputEventScreenTouch:
@@ -240,7 +250,7 @@ func _flight():
 		draw_line(stick+v*80,stick+v*95,AQUA,4,true)
 	draw_circle(stick+game.aim*86,44,Color("b8e3edcc"))
 	draw_arc(stick+game.aim*86,44,0,TAU,36,PAPER,2,true)
-	btn("slow",Rect2(left+194 if game.left_hand else right-344,h-148,150,106),"Время ×0,38",game.slow,20)
+	btn("slow",Rect2(left+194 if game.left_hand else right-344,h-148,150,106),"Слоу-мо",game.slow,21)
 	btn("boost",Rect2(left if game.left_hand else right-180,h-177,180,135),"ФОРСАЖ",true,24)
 	panel(Rect2(w*.5-108,h-78,216,54),Color("0d1925cb"))
 	txt(Vector2(w*.5,h-42),"ВЫСОТА   %03d м"%game.plane.position.y,20,PAPER,true,true)

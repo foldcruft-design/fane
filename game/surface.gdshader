@@ -10,7 +10,7 @@ uniform float lamps = 0.0;
 varying vec3 world;
 varying vec3 local;
 varying vec3 dimensions;
-varying float cell;
+varying flat float cell;
 void vertex() {
 	world = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	local = VERTEX;
@@ -37,12 +37,12 @@ void fragment(){
 		bool side = abs(local.x)>.4999;
 		if (front || side) {
 			float span = front ? dimensions.x : dimensions.z;
-			float count = max(2.,round(span/3.15));
+			float count = max(2.,round(span/3.65));
 			float x = (front ? local.x : local.z)+.5;
 			float y = local.y+.5;
 			vec2 coords = vec2(x*count,y);
 			vec2 tile = fract(coords);
-			float seed = rand1(vec2(floor(coords.x),cell));
+			float seed = rand1(vec2(floor(coords.x),floor(cell+.5)));
 			vec2 rect = abs(tile-.5);
 			float glassx = brick ? .289 : .437;
 			float glassy = brick ? .311 : .389;
@@ -52,11 +52,11 @@ void fragment(){
 				vec3 tint = mix(vec3(.065,.13,.166),vec3(.29,.434,.5),seed*.71+tile.y*.28);
 				if(!brick) tint+=vec3(.02,.056,.076)*sin(x*14.+world.y*.08);
 				albedo=tint;
-				float glow = (seed>.67 ? 1.0 : .0)*lamps;
+				float glow = (seed>.62 ? 1.0 : .0)*lamps;
 				if (edge<.02 || rect.x<.012) {
 					albedo*=.34;
 				} else {
-					EMISSION=vec3(.91,.618,.328)*glow*(.5+.45*seed);
+					EMISSION=vec3(.89,.59,.274)*glow*(.48+.38*seed);
 				}
 				ROUGHNESS=.32;
 			} else {
@@ -68,13 +68,16 @@ void fragment(){
 					if(min(grout.x,grout.y)<.06) albedo*=.89;
 				}
 			}
-			shade*=mix(.68,1.,smoothstep(.0,19.,world.y));
+			shade*=mix(.59,.97,smoothstep(.0,19.,world.y));
 		}
 	} else if (glass) {
 		albedo *= .82+.21*large+.18*gr;
 		ROUGHNESS=.36;
 	} else if (ground) {
-		shade = .57+gr*.38+large*.34+texture(grain,p*.51).r*.20;
+		shade = .50+gr*.19+large*.30+texture(grain,p*.51).r*.12;
+		if(albedo.g>albedo.r*1.04){
+			shade*=.92;
+		}
 	} else {
 		shade*= .82+.18*smoothstep(-.5,-.34,local.y);
 	}

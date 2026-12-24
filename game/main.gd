@@ -34,6 +34,8 @@ var invert := false
 var high := true
 var orbit := 0.0
 var elevation := .0
+var look_offset := Vector2.ZERO
+var look_goal := Vector2.ZERO
 var input_axis := Vector2.ZERO
 var left_hand := false
 var shake := true
@@ -149,12 +151,12 @@ func _deck_pose():
 	plane.rotation = Vector3(0,orbit,0)
 	plane.animate(clock,false,false)
 	camera.fov = 40
-	var a = .24+elevation
-	var d = 8.3 if model==3 else 8.86
-	var b = .59 if model==3 else 1.03
+	var a = (.41 if model==3 else .22)+elevation
+	var d = (9.6 if model==3 else 9.0)+maxf(0,elevation)*2.1
+	var b = .42 if model==3 else -1.12
 	var radial = Vector3(sin(b)*cos(a),sin(a),cos(b)*cos(a))
 	camera.position = START+radial*d
-	camera.look_at(START+Vector3(-cos(b),-.42,sin(b))*1.36)
+	camera.look_at(START+Vector3(-cos(b),-.54,sin(b))*1.32)
 	shadow.visible = false
 
 func deck():
@@ -175,6 +177,7 @@ func launch():
 	wake.clear()
 	phase = Phase.FLIGHT
 	input_axis = Vector2.ZERO
+	look_offset = Vector2.ZERO
 	deck_platform.hide()
 	ui.release_all()
 	if burst: burst.free()
@@ -194,19 +197,27 @@ func launch():
 	ui.queue_redraw()
 
 func follow(dt: float, snap = false):
+	look_offset = look_offset.lerp(look_goal,1-exp(-dt*9))
+	if replay: look_offset = Vector2.ZERO
 	var forward = -plane.basis.z
 	var up = plane.basis.y
 	plane.visible = view!=1 or replay
 	var dist = 16.8 if view==2 or replay else 9.0
 	if view==1 and not replay:
 		camera.position = plane.position+forward*.9
-		camera.look_at(camera.position+forward,up)
+		camera.look_at(camera.position+forward.rotated(plane.basis.x,-look_offset.y).rotated(Vector3.UP,look_offset.x),up)
 	else:
 		var y = 4.8 if view==2 or replay else 2.85
-		var point = plane.position-forward*dist+Vector3.UP*y
+		var offset = -forward*dist+Vector3.UP*y
+		offset = offset.rotated(plane.basis.x,look_offset.y).rotated(Vector3.UP,look_offset.x)
+		var point = plane.position+offset
 		point.y = maxf(1.45,point.y)
 		camera.position = point if snap else camera.position.lerp(point,1-exp(-dt*11))
-		camera.look_at(plane.position+forward*7.0,Vector3.UP.lerp(up,.24))
+		var obstruct = district.sweep(plane.position,camera.position)
+		if obstruct!=Vector3.INF: camera.position = obstruct.lerp(plane.position,.18)
+		var focus = plane.position+forward*7.0*clampf(1.-look_offset.length()*1.8,0,1)
+		if camera.position.distance_squared_to(focus)>.001:
+			camera.look_at(focus,Vector3.UP.lerp(up,.24))
 	camera.fov = lerpf(camera.fov,78.0 if fast else 64.0,1-exp(-dt*5))
 	shadow.visible = not high and plane.position.y<42
 	shadow.position = Vector3(plane.position.x,.35,plane.position.z)
@@ -269,6 +280,9 @@ func _impact_camera():
 	var angle = yaw+.38+.34*sin(elapsed*.49)
 	var offset = Vector3(sin(angle),.47,cos(angle))*(21+27*smoothstep(0,2.1,elapsed))
 	camera.position = impact+offset
+	var barrier = district.sweep(impact,camera.position)
+	if barrier!=Vector3.INF and barrier.distance_to(impact)>6:
+		camera.position = barrier.lerp(impact,.11)
 	if shake: camera.position += Vector3(.26*cos(elapsed*41),.21*sin(elapsed*46),0)*maxf(0,1-elapsed*1.7)
 	camera.look_at(impact+Vector3.UP*2.4)
 	camera.fov = 62

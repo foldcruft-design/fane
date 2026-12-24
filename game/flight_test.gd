@@ -26,7 +26,7 @@ func run(game,render: bool):
 		game.select(3)
 		game.set_light(0)
 		game.load_site(2)
-		game.elevation=.38
+		game.elevation=.22
 		game._deck_pose()
 		await _capture(game,"07-delta")
 		game.launch()
@@ -78,6 +78,12 @@ func run(game,render: bool):
 		game.ui._gesture(1,point,true)
 		for i in 25: game.step(.016)
 		assert(game.yaw<0 and game.pitch>0 and game.fast)
+		game.ui._gesture(2,Vector2(game.ui.w*.5,80),true)
+		game.ui._drag(2,Vector2(400,200),Vector2(103,19))
+		game.step(.02)
+		assert(not game.look_offset.is_zero_approx())
+		game.ui._gesture(2,Vector2(400,200),false)
+		assert(game.look_goal.is_zero_approx())
 		game.toggle_pause()
 		assert(game.aim.is_zero_approx() and not game.fast)
 	print("FLIGHT TEST PASSED")

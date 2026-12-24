@@ -25,8 +25,8 @@ func build(id: int):
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = .49
-	mat.metallic = .21
+	mat.roughness = .61
+	mat.metallic = .13
 	shell.material_override = mat
 	add_child(shell)
 	bake()
@@ -34,7 +34,8 @@ func build(id: int):
 
 func _surface(a: Vector3,b: Vector3,c: Vector3,d: Vector3,col: String,na: Vector3,nb: Vector3):
 	skin.set_color(Color(col))
-	for i in [0,1,2,2,3,0]:
+	var inward = (b-a).cross(c-a).dot(na)>0
+	for i in ([0,2,1,2,0,3] if inward else [0,1,2,2,3,0]):
 		skin.set_normal(na if i in [0,3] else nb)
 		skin.add_vertex([a,b,c,d][i])
 
@@ -63,7 +64,8 @@ func _panel(angle: float,points: Array,depth: float,color: String):
 		skin.set_color(Color(color))
 		skin.set_normal(basis.y*s)
 		for j in range(1,v.size()-1):
-			for i in [0,j,j+1]: skin.add_vertex(v[i]+dy*s)
+			var inward = (v[j]-v[0]).cross(v[j+1]-v[0]).dot(basis.y)*s>0
+			for i in ([0,j+1,j] if inward else [0,j,j+1]): skin.add_vertex(v[i]+dy*s)
 	for i in v.size():
 		var a = v[i-1]
 		var b = v[i]
@@ -75,14 +77,14 @@ func _detail(tint: String):
 		var r = TAU*(k+.5)/4
 		var b = Basis(Vector3.BACK,r)
 		var side = b.x
-		for z in [-1.17,.54,1.84]:
+		for z in ([-1.17] if model==2 else [-1.17,.54,1.84]):
 			box(side*.346+Vector3.BACK*z,Vector3(.013,.085,.29),tint,Vector3(0,0,r))
-		for z in [-1.14,1.83]:
+		for z in ([-1.14] if model==2 else [-1.14,1.83]):
 			for i in 4:
 				box(side*.353+Vector3.BACK*(z+i*.042),Vector3(.01,.058,.015),METAL,Vector3(0,0,r))
 	for j in 28:
 		var axis = Vector3.RIGHT.rotated(Vector3.BACK,TAU*j/28.)
-		piece("ball",axis*.346+Vector3.BACK*2.08,Vector3.ONE*.022,"aaac9e")
+		piece("ball",axis*[.358,.334,.31][model]+Vector3.BACK*2.08,Vector3.ONE*.022,"aaac9e")
 
 func _olive():
 	_body([[-3.72,.002],[-3.49,.088,"797954"],[-3.09,.19,"808261"],[-2.63,.282,"787b53"],
@@ -124,8 +126,8 @@ func _delta():
 		[.59,.292,"a9a99f"],[1.19,.174,"7a7d7a"],[1.62,.157,METAL],[1.64,0,METAL]])
 	for s in [-1,1]:
 		var a = PI if s<0 else 0.0
-		_panel(a,[[.09,-2.22],[2.94,1.52],[2.94,1.96],[.12,1.12]],.129,"bab9ad")
-		_panel(a,[[.12,-2.13],[2.85,1.59],[.12,1.08]],.173,"bfc0b6")
+		_panel(a,[[.09,-2.22],[2.94,1.52],[2.94,1.96],[.12,1.12]],.129,"9c9b8e")
+		_panel(a,[[.12,-2.13],[2.85,1.59],[.12,1.08]],.173,"a8a99e")
 		_panel(a,[[.63,1.29],[2.83,1.945],[2.84,2.07],[.63,1.46]],.073,"828784")
 		beam(Vector3(s*.43,.092,-1.74),Vector3(s*2.81,.09,1.46),.018,"73797d")
 		beam(Vector3(s*.49,.092,.89),Vector3(s*2.87,.09,1.66),.018,"7a7c77")

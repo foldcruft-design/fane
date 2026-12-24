@@ -2,6 +2,12 @@ node_modules/
 build/
 dist/
 coverage/
+artifacts/
+android/
+ios/
+.playwright-cli/
+*.apk
+*.aab
 .DS_Store
 *.log
 .env*

@@ -1,0 +1,15 @@
+{
+  "appId": "com.impactops.game",
+  "appName": "Impact: Missile Operations",
+  "webDir": "dist",
+  "backgroundColor": "#0b0e0f",
+  "android": {
+    "backgroundColor": "#0b0e0f",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

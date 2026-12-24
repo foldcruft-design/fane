@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Install Capacitor tooling only for Android packaging without polluting the web repo lockfile
 if [ ! -d node_modules/@capacitor/cli ] || [ ! -d node_modules/@capacitor/android ]; then
-  npm install --no-save --no-audit --no-fund @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
+  npm install --legacy-peer-deps --no-save --no-audit --no-fund @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
 fi
 
 if [ ! -d dist ]; then

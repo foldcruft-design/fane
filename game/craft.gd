@@ -163,3 +163,25 @@ func animate(t: float, flying: bool, boost: bool):
 	if plume:
 		plume.visible = flying
 		plume.scale.z = (1.72 if boost else .89)+sin(t*57)*.095
+
+# Sample the visual envelope only. These points are used by the hangar camera.
+func display_points() -> PackedVector3Array:
+	var pts = PackedVector3Array()
+	if model==3:
+		pts.append(Vector3(0,0,-2.58))
+		for s in [-1,1]:
+			for y in [-.68,.68]:
+				pts.append(Vector3(2.94*s,y,2.1))
+				pts.append(Vector3(2.94*s,y,1.63))
+				pts.append(Vector3(.5*s,y,1.74))
+	else:
+		pts.append(Vector3(0,0,-3.76))
+		for s in [-1,1]:
+			for y in [-1,1]:
+				pts.append(Vector3(.59*s,.59*y,3.04))
+				pts.append(Vector3(.32*s,.32*y,-2.59))
+				if model==1:
+					pts.append(Vector3(1.7*s,0.,.39*y))
+					pts.append(Vector3(.8*s,0,2.64))
+					pts.append(Vector3(0,.8*y,2.64))
+	return pts

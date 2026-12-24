@@ -9,6 +9,7 @@ var phase := Phase.DECK
 var lighting = preload("res://showroom.gd").new()
 var camera = Camera3D.new()
 var plane: Craft
+var silhouette := PackedVector3Array()
 var district: District
 var burst: Burst
 var ui: Console
@@ -144,6 +145,7 @@ func select(id: int):
 	plane = Craft.new()
 	add_child(plane)
 	plane.build(id)
+	silhouette = plane.display_points()
 	_deck_pose()
 
 func _deck_pose():
@@ -157,6 +159,18 @@ func _deck_pose():
 	var radial = Vector3(sin(b)*cos(a),sin(a),cos(b)*cos(a))
 	camera.position = START+radial*d
 	camera.look_at(START+Vector3(-cos(b),-.54,sin(b))*1.32)
+	# Keep the entire airframe inside the window even during manual rotation.
+	var to_view = camera.transform.affine_inverse()*plane.transform
+	var more = 0.0
+	var half_height = tan(deg_to_rad(camera.fov)*.5)
+	var size = get_viewport().get_visible_rect().size
+	var aspect = maxf(1.3,size.x/maxf(1,size.y))
+	for sample in silhouette:
+		var v = to_view*sample
+		var vertical = maxf(v.y/.69,-v.y/.48)
+		var horizontal = maxf(v.x/.88,-v.x/.39)/aspect
+		more = maxf(more,v.z+maxf(horizontal,vertical)/half_height)
+	camera.position += camera.basis.z*more
 	shadow.visible = false
 
 func deck():
@@ -164,6 +178,7 @@ func deck():
 	phase = Phase.DECK
 	if burst: burst.free()
 	deck_platform.show()
+	lighting.sun.directional_shadow_max_distance = 42.
 	elevation = 0
 	elapsed = 0
 	replay = false
@@ -179,6 +194,7 @@ func launch():
 	input_axis = Vector2.ZERO
 	look_offset = Vector2.ZERO
 	deck_platform.hide()
+	lighting.sun.directional_shadow_max_distance = 195.
 	ui.release_all()
 	if burst: burst.free()
 	camera.fov = 64

@@ -84,7 +84,7 @@ func bake(shadows = true):
 			multi.set_instance_color(i, parts[kind][i][1])
 		var draw = MultiMeshInstance3D.new()
 		draw.multimesh = multi
-		if not shadows or kind.ends_with("+"):
+		if not shadows or kind.ends_with("+") or kind in ["ground","water"]:
 			draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(draw)
 		batches[kind] = multi

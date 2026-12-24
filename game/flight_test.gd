@@ -40,6 +40,21 @@ func run(game,render: bool):
 		await _capture(game,"10-silver")
 		game.get_tree().quit()
 		return
+	# Spin each display through three elevations and check its projected vertical margins.
+	for id in 4:
+		game.select(id)
+		for height in [-.14,.22,.55]:
+			game.elevation=height
+			for turn in 24:
+				game.orbit = TAU*turn/24.
+				game._deck_pose()
+				var to_view = game.camera.transform.affine_inverse()*game.plane.transform
+				for vertex in game.silhouette:
+					var v = to_view*vertex
+					var normalized_y = v.y/(-v.z*tan(deg_to_rad(game.camera.fov)*.5))
+					assert(normalized_y>-.481 and normalized_y<.691)
+	game.deck()
+	print("288 HANGAR ANGLES PASSED")
 	for site in 3:
 		if game.site!=site: game.load_site(site)
 		print("stats map ",site," sections ",game.district.sections.size())

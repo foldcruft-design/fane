@@ -20,8 +20,8 @@ void sky(){
 			if(i>=layers)break;
 			float z=(float(i)+.5)/float(layers);
 			vec2 uv=ray*(.098+z*.021)+drift;
-			float n=texture(field,uv).r*.76+.24*texture(field,uv*4.31+drift*2.+z*.02).r;
-			float shade=texture(field,uv+vec2(.008,.006)).r;
+			float n=textureLod(field,uv,0.).r*.76+.24*textureLod(field,uv*4.31+drift*2.+z*.02,0.).r;
+			float shade=textureLod(field,uv+vec2(.008,.006),0.).r;
 			float d=smoothstep(.46,.65,n+overcast*.27-.11*abs(z-.5))*2.1/float(layers);
 			lit+=max(0.,1.-density)*d*clamp(.76+(n-shade)*1.47-z*.24,.25,1.);
 			density+=max(0.,1.-density)*d;

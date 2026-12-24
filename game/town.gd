@@ -65,9 +65,9 @@ func build(root):
 	for i in 20:
 		var actor=_person(i)
 		actor.side=1 if i%2 else -1
-		actor.wait=.0
+		actor.wait=(i%5)*1.37
 		actor.state=0
-		actor.walk=1.64+.12*(i%5)
+		actor.walk=1.94+.12*(i%5)
 		actor.phase=i
 		actor.node.position=junction+Vector3(actor.side*(walk_width+(i%3-1)*.68),.43,actor.side*(i+5))
 		actor.pos=actor.node.position
@@ -138,7 +138,7 @@ func _person(i):
 func update(dt):
 	time+=dt
 	var phase=fmod(time,32.)
-	var open=phase>=16. and phase<18.
+	var open=phase>=15. and phase<18.
 	var light=2 if phase<11.5 else (1 if phase<14. else 0)
 	for pole in signals:
 		for j in 3: pole.batches["ball+"].set_instance_color(j,Color(["fc4a31","ffc54a","67ed99"][j]) if j==light else Color("283836"))
@@ -190,20 +190,31 @@ func update(dt):
 		if not near and (steps+i)%6: continue
 		var delta=dt if near else dt*6.
 		var side=a.side
-		var margin=walk_width+(i%3-1)*.56
-		var route=[Vector3(margin*side,0,.67*side),Vector3(-margin*side,0,.67*side),Vector3(-margin*side,0,-side*(13+i%6)),Vector3(-margin*side,0,-side*(24+i%7))]
+		var margin=walk_width+((i/2)%4-1.5)*.52
+		var lane=(.29+.62*((i/2)%3))*side
+		var along=(i/6)*1.33
+		var route=[Vector3(margin*side,0,lane+side*along),Vector3(-margin*side,0,lane),Vector3(-margin*side,0,-side*(13+i%6)),Vector3(-margin*side,0,-side*(24+i%7))]
 		if a.wait>0:
 			a.wait-=delta
 			continue
-		if a.state==1 and not a.get("admitted",false) and not open:
-			continue
+		if a.state==1 and not a.get("admitted",false):
+			if i%4==3:
+				a.side*=-1
+				a.state=2
+				a.wait=2.5
+				continue
+			if not open or phase<15.+(i/6)*.77:
+				for limb in a.limbs: limb.rotation.x=.0
+				continue
 		a.admitted=a.state==1
 		var target=junction+route[a.state]+Vector3.UP*.43
 		var walk=target-a.pos
 		if walk.length()<.22:
 			a.state+=1
 			if a.state==2: crossings+=1
-			if a.state==3: a.wait=2.+i%4
+			if a.state==3:
+				a.wait=2.+i%4
+				for limb in a.limbs: limb.rotation.x=.0
 			if a.state==4:
 				a.wait=1.37
 				a.state=0
@@ -214,6 +225,12 @@ func update(dt):
 			for obstacle in obstacles:
 				if a.pos.distance_squared_to(obstacle)<3.3 and walk.length()>2.:
 					velocity.x-=.62*signf(a.pos.x-junction.x)
+		if near:
+			for other in people:
+				if other==a or not other.node.visible: continue
+				var sep=a.pos-other.pos
+				var dist=sep.length_squared()
+				if dist>.002 and dist<.86: velocity+=sep.normalized()*(.86-dist)*.71
 		a.pos=a.pos.move_toward(target,delta*a.walk) if walk.length()<2. else a.pos+velocity.normalized()*delta*a.walk
 		a.node.position=a.pos
 		if not a.node.visible: continue

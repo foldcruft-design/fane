@@ -214,8 +214,8 @@ func atlas():
 	ui.queue_redraw()
 
 func _panorama():
-	var corners=[Vector3(-37,33,258),Vector3(-6,43,219),Vector3(-12,26,256),Vector3(2,46,224),Vector3(8,63,311),Vector3(199,46,235)]
-	var targets=[Vector3(57,6,59),Vector3(64,26,-51),Vector3(27,8,120),Vector3(-131,17,13),Vector3(185,38,21),Vector3(115,13,13)]
+	var corners=[Vector3(-37,33,258),Vector3(-6,43,219),Vector3(-12,26,256),Vector3(-98,36,202),Vector3(7,56,211),Vector3(199,46,235)]
+	var targets=[Vector3(57,6,59),Vector3(64,26,-51),Vector3(27,8,120),Vector3(-105,18,18),Vector3(98,41,30),Vector3(115,13,13)]
 	camera.position=corners[site]+Vector3(sin(elapsed*.12)*4.,cos(elapsed*.1),0.)
 	camera.look_at(targets[site])
 	camera.fov=55.
@@ -242,8 +242,12 @@ func _explore(dt):
 	dest.z=clampf(dest.z,-455,455)
 	var surface=district.hill_height(dest.x,dest.z) if site==4 else .0
 	dest.y=lerpf(tourist.y,surface+[2.74,20.,94.][horizon],1.-exp(-dt*4.))
-	if district.sweep(tourist,dest)==Vector3.INF: tourist=dest
-	elif dest.y>tourist.y: tourist.y=dest.y
+	if district.sweep(tourist,dest)==Vector3.INF:
+		tourist=dest
+	else:
+		var flat=Vector3(dest.x,tourist.y,dest.z)
+		if district.sweep(tourist,flat)==Vector3.INF: tourist=flat
+		if dest.y>tourist.y: tourist.y=dest.y
 	camera.position=tourist
 	camera.rotation=Vector3(vision.y,vision.x,0.)
 	camera.fov=67.
@@ -496,6 +500,7 @@ func _process(delta):
 func step(dt: float):
 	var paused=phase in [Phase.PAUSED,Phase.SETUP]
 	if not testing: sound.update(dt,paused)
+	if not paused: lighting.drops.position=camera.position+Vector3(-2,14,0)
 	if paused: return
 	fade=maxf(.0,fade-dt)
 	sky_frame+=dt

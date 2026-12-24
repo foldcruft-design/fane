@@ -7,7 +7,7 @@ void vertex(){
 	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	float wind=sin(p.x*.59+p.y*1.16+p.z*.32+TIME*1.86)+.38*cos(p.z*1.9+TIME*3.);
 	float n=textureLod(leaves,vec2(p.x+p.z,p.y)*.34,2.).r;
-	VERTEX*=.83+n*.38;
+	VERTEX*=.79+n*.44;
 	VERTEX.x+=wind*(VERTEX.y+.55)*(.024+.022*rain_wet);
 }
 void fragment(){

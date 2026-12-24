@@ -42,8 +42,13 @@ func _cell(p: Vector3):
 
 func sweep(a: Vector3,b: Vector3) -> Vector3:
 	var nearest := Vector3.INF
-	if site==4 and b.y<hill_height(b.x,b.z)+.6: return b
 	var d := INF
+	if site==4:
+		if b.y<hill_height(b.x,b.z)+.6: return b
+		var bridge=AABB(Vector3(-221,40.3,57),Vector3(408,1.6,12)).intersects_segment(a,b)
+		if bridge!=null:
+			nearest=bridge
+			d=a.distance_squared_to(bridge)
 	var lo = _cell(a.min(b))
 	var hi = _cell(a.max(b))
 	for x in range(lo.x,hi.x+1):
@@ -70,12 +75,13 @@ func _trees(x: float,z: float,r: float=1.0,pine=false):
 		for j in 3:
 			g.piece("pine",p+Vector3.UP*(4+j*2.35)*r,Vector3(5.5-j,6.45,5.5-j)*r,["263f34","354f3e","476145"][j])
 	else:
-		var palette = ["476534","345636","6b7939","858139","9f7735"]
+		var palette = ["365736","254c36","596c2d","777735","956338"]
 		var k = rng.randi_range(0,4)
-		for j in 4:
-			var u = Vector3(1.43,5.2+rng.randf()*1.7,.3).rotated(Vector3.UP,j*2.1)
+		for j in 7:
+			var u = Vector3(1.63,5.1+rng.randf()*2.7,.33).rotated(Vector3.UP,j*2.41+x)
+			if j%2==0: g.beam(p+Vector3.UP*3.4*r,p+u*r,.21,BARK)
 			if j==3: u=Vector3.UP*7.9
-			g.piece("leaf",p+u*r,Vector3(4.44,4.52,4.68)*r,palette[k] if j!=3 else palette[mini(k+1,4)],Vector3(.15,j,.28))
+			g.piece("leaf",p+u*r,Vector3(3.5,3.82,3.4)*r,palette[k] if j!=3 else palette[mini(k+1,4)],Vector3(.15,j,.28))
 
 func _post(x: float,z: float,s: int):
 	var g = landscape
@@ -660,14 +666,15 @@ func _valley():
 			var x=(190+sin(z*.023)*49.)*s
 			road.append(Vector3(x,hill_height(x,z)+3.4,z))
 		_ribbon(road,11,true)
-		for j in 410:
+		for j in 725:
 			var z=rng.randf_range(-486,490)
 			var x=rng.randf_range(122,442)*s
 			if absf(x-road[clampi(roundi(z/10.)+50,0,100)].x)<10: continue
 			var p=Vector3(x,hill_height(x,z)-1,z)
-			var r=rng.randf_range(.8,1.84)
-			if j%4==0:
-				landscape.piece("rock",p,Vector3(11,22,14)*r,"767369",Vector3(.13,z,.23))
+			var r=rng.randf_range(.8,1.72)
+			if j%5==0:
+				for l in 3:
+					landscape.piece("leaf",p+Vector3(3.3*l,l,1.27*l),Vector3(10.,12.-l,12.7)*r,"5a544e",Vector3(.46,z,.28))
 			else:
 				landscape.box(p+Vector3.UP*3,Vector3(.7,8,.65),BARK)
 				for k in 3: landscape.piece("pine",p+Vector3.UP*(4.+k*2.4)*r,Vector3(6.-k,7,6.-k)*r,["233f35","375645","52694c"][k])
@@ -676,11 +683,35 @@ func _valley():
 			for k in 12: _trees(s*rng.randf_range(26,78),j*100+93+k,.95,true)
 	var mountain=MeshInstance3D.new()
 	mountain.mesh=tool.commit()
-	var mat=StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo=true
-	mat.vertex_color_is_srgb=true
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	mat.roughness=1.
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://uplands.gdshader")
+	mat.set_shader_parameter("relief",noise_map())
+	mat.set_shader_parameter("rock",preload("res://relief.gd").tile("masonry"))
 	mountain.material_override=mat
 	add_child(mountain)
 	_cottage(0,-216,true)
+	_viaduct()
+
+func _viaduct():
+	var g=landscape
+	var z=63.
+	for i in range(-6,6):
+		var x=34.*i
+		g.piece("stone",Vector3(x,41,z),Vector3(34,.93,11),"776e62")
+		g.piece("stone",Vector3(x-17,19,z),Vector3(3.6,39.,8.6),"7b7569")
+		for s in [-1,1]:
+			for j in 8:
+				var a=PI*j/8.
+				var b=PI*(j+1)/8.
+				var q=Vector3(x+cos(a)*17,25.+sin(a)*14,z+3.7*s)
+				g.beam(q,Vector3(x+cos(b)*17,25.+sin(b)*14,z+3.7*s),1.8,"8c6d54")
+				g.beam(q,Vector3(q.x,40.65,q.z),.63,"6a635b")
+			g.box(Vector3(x,42.6,z+5.1*s),Vector3(34,.21,.25),STEEL)
+			for j in 6: g.box(Vector3(x-16+j*5.6,42,z+5.1*s),Vector3(.18,1.38,.19),STEEL)
+		for j in [-2,2]:
+			g.box(Vector3(x,41.57,z+j),Vector3(34,.16,.23),"343633")
+		if i in [1,2,3]:
+			g.box(Vector3(x,43.56,z),Vector3(33,4,5.42),"b25634")
+			g.box(Vector3(x,44.24,z),Vector3(32.1,1.36,5.52),DARK)
+			g.box(Vector3(x,45.67,z),Vector3(33,.6,5.56),"c2bbae")
+			for a in range(-15,16,3): g.box(Vector3(x+a,44.25,z),Vector3(.31,1.36,5.57),"ad512f")

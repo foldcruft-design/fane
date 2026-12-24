@@ -247,7 +247,7 @@ func _draw():
 				btn("pause",Rect2(right-213,33,213,74),"Закрыть повтор",false,21)
 			else: _results()
 
-	if game.stats and game.phase not in [game.Phase.SETUP,game.Phase.PAUSED]:
+	if game.stats and game.phase not in [game.Phase.SETUP,game.Phase.PAUSED,game.Phase.ATLAS,game.Phase.DECK]:
 		panel(Rect2(w*.5-156,15,312,41),Color("0b1720da"))
 		txt(Vector2(w*.5,42),game.frame_stats,17,PAPER,false,true)
 	if game.fade>0. and not game.testing: draw_rect(Rect2(0,0,w,h),Color(.045,.082,.098,game.fade*1.91))
@@ -347,10 +347,10 @@ func _atlas():
 	var x=left+14.
 	var width=w-2*x
 	var y=h-147
-	for i in 76:
-		var alpha=float(i)/76
-		draw_rect(Rect2(0,h*(.39+.61*alpha),w,h*.61/76+1),Color(.02,.048,.075,alpha*alpha*.88))
-		draw_rect(Rect2(0,i*2,w,2),Color(.02,.048,.075,(1.-alpha)*.58))
+	var ink=Color(.013,.031,.055,.86)
+	var clear=Color(.013,.031,.055,0.)
+	draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(w,0),Vector2(w,155),Vector2(0,155)]),PackedColorArray([ink,ink,clear,clear]))
+	draw_polygon(PackedVector2Array([Vector2(0,h*.29),Vector2(w,h*.29),Vector2(w,h),Vector2(0,h)]),PackedColorArray([clear,clear,ink,ink]))
 	var logo=Vector2(x,28)
 	for i in 3:
 		var p=logo+Vector2(i*13,10 if i==1 else 0)

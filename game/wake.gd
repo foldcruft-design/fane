@@ -21,7 +21,7 @@ func clear():
 
 func tick(craft,dt: float,boost: bool):
 	ribbon.clear_surfaces()
-	if craft.model==2: return
+	if craft.model==3: return
 	var life = .74 if boost else .47
 	for i in ages.size(): ages[i] += dt
 	while ages.size()>=48 or (ages.size()>0 and ages[0]>life):
@@ -34,8 +34,8 @@ func tick(craft,dt: float,boost: bool):
 		ribbon.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for i in ages.size():
 			var f = clampf(1-ages[i]/life,0,1)
-			var width = (1.53 if craft.model==0 else 2.56)*s
+			var width = (.15 if craft.model!=1 else 1.66)*s
 			ribbon.surface_set_color(Color(.63,.91,1,f*.54 if boost else f*.31))
 			for j in [-1,1]:
-				ribbon.surface_add_vertex(sample_list[i]*Vector3(width+j*f*.097,.14+j*f*.06,1.62 if craft.model==0 else 1.25))
+				ribbon.surface_add_vertex(sample_list[i]*Vector3(width+j*f*.097,.02+j*f*.06,3.3 if craft.model!=1 else .27))
 		ribbon.surface_end()

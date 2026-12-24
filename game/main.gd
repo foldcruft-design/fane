@@ -1,6 +1,6 @@
 extends Node3D
 const Craft = preload("res://craft.gd")
-const District = preload("res://district.gd")
+const District = preload("res://places.gd")
 const Burst = preload("res://burst.gd")
 const Console = preload("res://console.gd")
 enum Phase { DECK, FLIGHT, IMPACT, PAUSED, SETUP }
@@ -33,6 +33,12 @@ var sensitivity := 1
 var invert := false
 var high := true
 var orbit := 0.0
+var elevation := .0
+var input_axis := Vector2.ZERO
+var left_hand := false
+var shake := true
+var assist := true
+var deck_platform = preload("res://geometry.gd").new()
 var testing := false
 var course := []
 var replay := false
@@ -46,6 +52,8 @@ func _ready():
 	lighting.build()
 	add_child(camera)
 	add_child(wake)
+	add_child(deck_platform)
+	_make_display()
 	camera.near = .115
 	camera.far = 1650
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -75,21 +83,39 @@ func _ready():
 		await get_tree().process_frame
 		await preload("res://flight_test.gd").new().run(self,"--snapshot" in OS.get_cmdline_user_args())
 
+func _make_display():
+	deck_platform.position = START+Vector3.DOWN*1.07
+	deck_platform.piece("tube",Vector3.DOWN*.43,Vector3(10.2,.82,10.2),"191f23")
+	deck_platform.piece("tube",Vector3.ZERO,Vector3(9.86,.11,9.86),"333b41")
+	deck_platform.piece("tube",Vector3.UP*.067,Vector3(8.83,.07,8.83),"252d35")
+	for i in 96:
+		var r = TAU*i/96
+		var point = Vector3(sin(r)*4.67,.077,cos(r)*4.67)
+		deck_platform.piece("box+" if i%12==0 else "box",point,Vector3(.094,.036,.34 if i%4==0 else .19),"ffe0a2" if i%12==0 else "849293",Vector3(0,r,0))
+	for s in [-1,1]:
+		deck_platform.box(Vector3(.0,.32,s*1.55),Vector3(1.37,.43,.48),"171e23")
+		deck_platform.box(Vector3(.0,.594,s*1.55),Vector3(.61,.13,.43),"667178")
+	deck_platform.bake()
+	for child in deck_platform.get_children(): child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func _load_options():
 	var config = ConfigFile.new()
 	if config.load("user://hangar.cfg") != OK: return
-	model = clampi(config.get_value("game","craft",0),0,2)
-	site = clampi(config.get_value("game","site",0),0,1)
+	model = clampi(config.get_value("game","craft",0),0,3)
+	site = clampi(config.get_value("game","site",0),0,2)
 	sensitivity = clampi(config.get_value("game","sense",1),0,2)
 	view = clampi(config.get_value("game","view",0),0,2)
 	high = config.get_value("game","high",true)
 	invert = config.get_value("game","invert",false)
+	left_hand = config.get_value("game","left",false)
+	shake = config.get_value("game","shake",true)
+	assist = config.get_value("game","assist",true)
 	lighting.arrange(clampi(config.get_value("game","light",0),0,2))
 
 func save_options():
 	if testing: return
 	var config = ConfigFile.new()
-	for item in [["craft",model],["site",site],["sense",sensitivity],["view",view],["high",high],["invert",invert],["light",lighting.style]]:
+	for item in [["assist",assist],["left",left_hand],["shake",shake],["craft",model],["site",site],["sense",sensitivity],["view",view],["high",high],["invert",invert],["light",lighting.style]]:
 		config.set_value("game",item[0],item[1])
 	config.save("user://hangar.cfg")
 
@@ -104,6 +130,11 @@ func load_site(id: int):
 	district = District.new()
 	add_child(district)
 	district.build(site)
+	set_light(lighting.style)
+
+func set_light(id: int):
+	lighting.arrange(id)
+	district.set_lamps([.03,.47,1.][id])
 
 func select(id: int):
 	if plane: plane.free()
@@ -114,17 +145,24 @@ func select(id: int):
 	_deck_pose()
 
 func _deck_pose():
-	plane.position = START + Vector3.UP*sin(clock*1.6)*.095
-	plane.rotation = Vector3(0,orbit+sin(clock*.48)*.055,0)
+	plane.position = START
+	plane.rotation = Vector3(0,orbit,0)
 	plane.animate(clock,false,false)
-	camera.fov = 43
-	camera.position = START+Vector3(6.6,2.18,4.35)
-	camera.look_at(START+Vector3(-.72,-.44,1.08))
+	camera.fov = 40
+	var a = .24+elevation
+	var d = 8.3 if model==3 else 8.86
+	var b = .59 if model==3 else 1.03
+	var radial = Vector3(sin(b)*cos(a),sin(a),cos(b)*cos(a))
+	camera.position = START+radial*d
+	camera.look_at(START+Vector3(-cos(b),-.42,sin(b))*1.36)
 	shadow.visible = false
 
 func deck():
 	wake.clear()
 	phase = Phase.DECK
+	if burst: burst.free()
+	deck_platform.show()
+	elevation = 0
 	elapsed = 0
 	replay = false
 	ui.release_all()
@@ -136,6 +174,8 @@ func deck():
 func launch():
 	wake.clear()
 	phase = Phase.FLIGHT
+	input_axis = Vector2.ZERO
+	deck_platform.hide()
 	ui.release_all()
 	if burst: burst.free()
 	camera.fov = 64
@@ -157,12 +197,12 @@ func follow(dt: float, snap = false):
 	var forward = -plane.basis.z
 	var up = plane.basis.y
 	plane.visible = view!=1 or replay
-	var dist = 16.8 if view==2 or replay else 8.5
+	var dist = 16.8 if view==2 or replay else 9.0
 	if view==1 and not replay:
 		camera.position = plane.position+forward*.9
 		camera.look_at(camera.position+forward,up)
 	else:
-		var y = 4.8 if view==2 or replay else 2.45
+		var y = 4.8 if view==2 or replay else 2.85
 		var point = plane.position-forward*dist+Vector3.UP*y
 		point.y = maxf(1.45,point.y)
 		camera.position = point if snap else camera.position.lerp(point,1-exp(-dt*11))
@@ -173,10 +213,17 @@ func follow(dt: float, snap = false):
 	shadow.rotation.y = yaw
 
 func fly(dt: float, axis: Vector2):
+	var length01 = clampf((axis.length()-.078)/.922,0,1)
+	var desired = axis.normalized()*lerpf(length01*length01,length01,.57)
+	input_axis = input_axis.lerp(desired,1-exp(-dt*(15 if desired.is_zero_approx() else 9)))
+	axis = input_axis
 	var sensitivity_factor: float = [.67,1.0,1.42][sensitivity]
 	yaw -= axis.x*plane.TURN[model]*dt*sensitivity_factor
 	var target_pitch = clampf(axis.y*(1 if invert else -1)*sensitivity_factor,-1.1,1.1)
-	pitch = lerpf(pitch,target_pitch,1-exp(-dt*6))
+	if assist:
+		pitch = lerpf(pitch,target_pitch,1-exp(-dt*6.7))
+	else:
+		pitch = clampf(pitch+target_pitch*dt*1.23,-1.13,1.13)
 	roll = lerpf(roll,-axis.x*.81,1-exp(-dt*7))
 	speed = lerpf(speed,plane.PACE[model]*(1.72 if fast else 1.0),1-exp(-dt*2.35))
 	plane.rotation = Vector3(pitch,yaw,roll)
@@ -221,7 +268,8 @@ func crash(point: Vector3):
 func _impact_camera():
 	var angle = yaw+.38+.34*sin(elapsed*.49)
 	var offset = Vector3(sin(angle),.47,cos(angle))*(21+27*smoothstep(0,2.1,elapsed))
-	camera.position = impact+offset+Vector3(.32*cos(elapsed*41),.29*sin(elapsed*46),0)*maxf(0,1-elapsed*1.7)
+	camera.position = impact+offset
+	if shake: camera.position += Vector3(.26*cos(elapsed*41),.21*sin(elapsed*46),0)*maxf(0,1-elapsed*1.7)
 	camera.look_at(impact+Vector3.UP*2.4)
 	camera.fov = 62
 
@@ -232,7 +280,9 @@ func toggle_pause():
 		shadow.hide()
 		_impact_camera()
 	elif phase==Phase.FLIGHT: phase = Phase.PAUSED
-	elif phase==Phase.PAUSED: phase = Phase.FLIGHT
+	elif phase==Phase.PAUSED:
+		phase = Phase.FLIGHT
+		input_axis = Vector2.ZERO
 	elif phase==Phase.SETUP: phase = Phase.DECK
 	elif phase==Phase.IMPACT: deck()
 	ui.release_all()
@@ -256,7 +306,7 @@ func _unhandled_key_input(ev):
 		KEY_C:
 			view = (view+1)%3
 			save_options()
-		KEY_1,KEY_2,KEY_3:
+		KEY_1,KEY_2,KEY_3,KEY_4:
 			if phase==Phase.DECK:
 				select(ev.keycode-KEY_1)
 				save_options()

@@ -1,4 +1,4 @@
-name: IMPACT Android and web
+name: IMPACT Godot Android
 
 on:
   push:
@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-web:
-    name: Test, Lint & Build Web
+  legacy-tests:
+    name: Legacy unit tests and type checking
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -39,16 +39,6 @@ jobs:
 
       - name: TypeScript typecheck
         run: npm run lint
-
-      - name: Build production bundle
-        run: npm run build
-
-      - name: Upload web build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: web-dist
-          path: dist/
-          retention-days: 14
 
   build-android:
     name: Godot 4.8 • Android ARM64
@@ -99,17 +89,19 @@ jobs:
           grep -q 'FLIGHT TEST PASSED' smoke.log
       - name: Export and verify native APK
         run: |
-          apk="$PWD/IMPACT-Godot-arm64.apk"
+          apk="$PWD/IMPACT-0.3-arm64.apk"
           godot --headless --path game --export-debug Android "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           unzip -Z1 "$apk" > entries.log
           grep -q 'lib/arm64-v8a/libgodot_android.so' entries.log
           grep -q 'assets/project.binary' entries.log
+          grep -q 'assets/places.gdc' entries.log
+          if grep -Eq '\.(html|js)$' entries.log; then exit 1; fi
           ls -lh "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: IMPACT-Godot-arm64
-          path: IMPACT-Godot-arm64.apk
+          name: IMPACT-0.3-arm64
+          path: IMPACT-0.3-arm64.apk
           if-no-files-found: error
           retention-days: 30
       - name: Render gameplay previews
@@ -118,7 +110,10 @@ jobs:
         run: |
           mkdir previews
           export PREVIEW_DIR="$PWD/previews"
-          timeout 100 xvfb-run -a godot --audio-driver Dummy --path game --resolution 1280x600 -- --snapshot
+          set -o pipefail
+          timeout 210 xvfb-run -a godot --audio-driver Dummy --path game --resolution 1280x600 -- --snapshot 2>&1 | tee render.log
+          if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' render.log; then exit 1; fi
+          test $(find previews -name '*.png' | wc -l) -eq 10
       - uses: actions/upload-artifact@v4
         with:
           name: Flight-previews

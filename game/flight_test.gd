@@ -4,62 +4,82 @@ func run(game,render: bool):
 	if render:
 		await _capture(game,"01-deck")
 		game.launch()
-		for i in 98: game.step(1./60)
-		await _capture(game,"02-flight")
-		for i in 120: game.step(1./60)
-		await _capture(game,"03-break")
+		for i in 156: game.step(1./60)
+		await _capture(game,"02-base")
+		for i in 290:
+			game.step(1./60)
+			if game.phase==game.Phase.IMPACT: break
+		for i in 32: game.step(1./60)
+		await _capture(game,"03-impact")
+		game.deck()
+		game.select(1)
+		game.set_light(1)
+		await _capture(game,"04-wing")
+		game.load_site(1)
+		game.launch()
+		game.aim = Vector2(.055,-.5)
+		for i in 165: game.step(1./60)
+		await _capture(game,"05-city")
+		game.set_light(2)
+		await _capture(game,"06-night")
+		game.deck()
+		game.select(3)
+		game.set_light(0)
+		game.load_site(2)
+		game.elevation=.38
+		game._deck_pose()
+		await _capture(game,"07-delta")
+		game.launch()
+		game.aim = Vector2(-.071,-.33)
+		for i in 154: game.step(1./60)
+		await _capture(game,"08-village")
+		game.toggle_pause()
+		await _capture(game,"09-options")
 		game.deck()
 		game.select(2)
-		game.lighting.arrange(1)
-		await _capture(game,"04-drone")
-		game.launch()
-		for i in 130: game.step(1./60)
-		await _capture(game,"05-dusk")
-		game.deck()
-		game.load_site(1)
-		game.lighting.arrange(2)
-		game.select(1)
-		await _capture(game,"06-polar")
-		game.launch()
-		game.aim = Vector2(.16,-.26)
-		for i in 168: game.step(1./60)
-		await _capture(game,"07-night")
-		game.toggle_pause()
-		await _capture(game,"08-pause")
+		await _capture(game,"10-silver")
 		game.get_tree().quit()
 		return
-	for site in 2:
+	for site in 3:
 		if game.site!=site: game.load_site(site)
-		for model in 3:
+		print("stats map ",site," sections ",game.district.sections.size())
+		for model in 4:
 			game.select(model)
 			game.launch()
 			game.toggle_pause()
 			game.step(.2)
 			assert(game.elapsed==0)
 			game.toggle_pause()
-			for i in 490:
+			for i in 850:
 				game.step(1./60)
 				if game.phase==game.Phase.IMPACT: break
 			assert(game.phase==game.Phase.IMPACT and game.last_break>=2)
-			print("map ",site," craft ",model," segments ",game.last_break," impact ",game.impact)
-			for i in 250: game.step(1./60)
-			assert(game.district.falling.is_empty())
+			print("map ",site," craft ",model," segments ",game.last_break)
+			for i in 170: game.step(1./30)
+			assert(game.district.falling.is_empty() and not game.district.wrecks.is_empty())
 			game.ui._action("replay")
-			for i in 1000:
+			for i in 1100:
 				if not game.replay: break
 				game.step(1./60)
 			assert(not game.replay)
 			game.ui._action("restore")
 			assert(game.district.broken==0 and game.phase==game.Phase.DECK)
+			assert(game.district.wrecks.is_empty() and game.district.fragments.is_empty())
 			await game.get_tree().process_frame
-	game.launch()
-	game.ui._gesture(0,Vector2(160,520),true)
-	game.ui._drag(0,Vector2(220,480),Vector2(60,-40))
-	game.ui.held["boost"]=1
-	for i in 25: game.step(.016)
-	assert(game.yaw<0 and game.pitch>0 and game.fast)
-	game.toggle_pause()
-	assert(game.aim.is_zero_approx() and not game.fast)
+	for mirror in [false,true]:
+		game.left_hand = mirror
+		game.launch()
+		await game.get_tree().process_frame
+		await game.get_tree().process_frame
+		var point = game.ui.buttons.boost.get_center()
+		var stick = game.ui.stick
+		game.ui._gesture(0,stick,true)
+		game.ui._drag(0,stick+Vector2(60,-40),Vector2(60,-40))
+		game.ui._gesture(1,point,true)
+		for i in 25: game.step(.016)
+		assert(game.yaw<0 and game.pitch>0 and game.fast)
+		game.toggle_pause()
+		assert(game.aim.is_zero_approx() and not game.fast)
 	print("FLIGHT TEST PASSED")
 	game.get_tree().quit()
 

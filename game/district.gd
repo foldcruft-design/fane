@@ -30,75 +30,6 @@ func _finish():
 			sections[active].pieces.append([kind,index])
 	active = -1
 
-func build(id: int):
-	site = id
-	rng.seed = 7049 + site
-	landscape = preload("res://geometry.gd").new()
-	add_child(landscape)
-	_coast()
-	# Leave the launch corridor clear and keep distinct silhouettes on both sides.
-	for side in [-1,1]:
-		for i in 6:
-			var z = 148-i*106
-			var x = side * (114 if i%2 else 98)
-			if (i+site+(1 if side==1 else 0))%3 == 0:
-				_tower(x,z, 6+rng.randi_range(0,4))
-			else:
-				_hangar(x,z,i+3, [HOT,BLUE_GREY,GOLD][(i+site)%3])
-			if i%2:
-				_station(side*217,z)
-			else:
-				_yard(side*220,z)
-		for i in 4:
-			_crane(side*306,160-i*158,side)
-		_hangar(side*150,307,2,BLUE_GREY)
-		_station(side*38,350)
-	if id == 0:
-		_hangar(0,16,1,HOT)
-		_tower(-42,-107,11)
-		_station(34,-160)
-	else:
-		_tower(0,10,9)
-		_yard(0,-95)
-		_hangar(-31,-191,1,GOLD)
-	_tower(36,-299,8)
-	_hangar(-26,-380,9,BLUE_GREY)
-	_finish()
-	bake()
-	landscape.bake(false)
-
-const BLUE_GREY = "387eb8"
-func _coast():
-	var g = landscape
-	g.box(Vector3(0,-6,0),Vector3(2500,7,2500),"366e86")
-	g.box(Vector3(0,-2.5,-30),Vector3(654,5,934),"576570" if site==0 else "a99c8b")
-	for i in 1050:
-		var stripe = Vector3(rng.randf_range(-950,950),-2.48,rng.randf_range(-880,880))
-		if abs(stripe.x)>330 or abs(stripe.z)>503:
-			g.box(stripe,Vector3(rng.randf_range(3,34),.05,rng.randf_range(.4,2.1)),["42869a","528ea4","608fa1"][i%3])
-	var hills = preload("res://ridges.gd").new()
-	add_child(hills)
-	hills.build(site)
-	for x in [-283,-163,-53,0,53,163,283]:
-		var wide = 34 if x == 0 else 17
-		g.box(Vector3(x,.025,-30),Vector3(wide,.05,931),"344350")
-		for s in [-1,1]:
-			g.box(Vector3(x+(wide*.5-1)*s,.065,-30),Vector3(.34,.035,927),"f7cc71" if x==0 else TIN)
-		for n in 57:
-			g.box(Vector3(x,.085,420-n*16),Vector3(.6,.05,7),BONE)
-	for z in [-433,-327,-222,-115,-9,94,208,262,390]:
-		g.box(Vector3(0,.12,z),Vector3(632,.05,16),"344350")
-		for n in 44:
-			g.box(Vector3(-308+n*14,.166,z),Vector3(8,.04,.5),GOLD)
-	for z in [165,120,75,30,-15,-60,-105,-150,-195,-240,-285,-330,-375]:
-		for s in [-1,1]:
-			g.piece("box+",Vector3(s*15,.28,z),Vector3(.62,.42,2),CYAN)
-	for i in 8:
-		g.box(Vector3((i-3.5)*3,.21,180),Vector3(1.7,.1,17),BONE)
-	for s in [-1,1]:
-		for i in 57:
-			g.box(Vector3(s*326,0,424-i*16),Vector3(2,.9,15.5),GOLD if i%2 else DARK)
-
 func _hangar(x: float,z: float,num: int,accent: String):
 	# A stepped arch over six bays, including skylights and diagonal braces.
 	for b in 6:
@@ -202,7 +133,7 @@ func _yard(x: float,z: float):
 			var column = sections.size()
 			for k in rng.randi_range(1,3):
 				var p = Vector3(x-16+i*10,2.3+k*4.6,z-22+j*20)
-				var col = [HOT,BLUE_GREY,"d99c29","378e83"][rng.randi()%4]
+				var col = [HOT,"355267","d99c29","378e83"][rng.randi()%4]
 				_start(p,Vector3(7,4.6,18),column)
 				box(p,Vector3(6.78,4.6,17.8),col)
 				for s in [-1,1]:
@@ -210,44 +141,6 @@ func _yard(x: float,z: float):
 						box(p+Vector3(3.42*s,0,-8+r*1.6),Vector3(.19,4.43,.2),col)
 					box(p+Vector3(s*1.67,0,8.94),Vector3(3.2,4.24,.15),STEEL)
 					box(p+Vector3(s*.89,0,9.11),Vector3(.16,4.13,.14),TIN)
-
-func _crane(x: float,z: float,side: int):
-	var p = Vector3(x,0,z)
-	var column = sections.size()
-	for k in 4:
-		var base = p+Vector3.UP*12*k
-		_start(base+Vector3.UP*6,Vector3(12,12,12),column)
-		box(base+Vector3.UP*11.7,Vector3(13,.59,13),STEEL)
-		for i in 4:
-			var a = base+Vector3(5,0,5).rotated(Vector3.UP,i*PI*.5)
-			var b = base+Vector3(5,0,-5).rotated(Vector3.UP,i*PI*.5)
-			beam(a,a+Vector3.UP*12,1.17,GOLD)
-			beam(a,b+Vector3.UP*12,.62,HOT)
-			beam(b,a+Vector3.UP*12,.45,GOLD)
-	var arm = p+Vector3.UP*51.5
-	_start(arm+Vector3.RIGHT*side*10,Vector3(72,7,10),column)
-	box(arm+Vector3(0,-2,-1),Vector3(15,4,10),GOLD)
-	box(arm+Vector3(-19*side,-2.5,0),Vector3(10,9,10),STEEL)
-	for s in [-1,1]:
-		var a = arm+Vector3(-26*side,0,s*3)
-		for h in [-2.5,2.5]:
-			box(a+Vector3(36*side,h,0),Vector3(72,1,1),GOLD)
-		for j in 12:
-			var v = 2.5 if j%2 else -2.5
-			beam(a+Vector3(j*6*side,v,0),a+Vector3((j+1)*6*side,-v,0),.7,HOT)
-	box(arm+Vector3(4*side,1,4),Vector3(7,5,4),GLASS)
-	piece("box+",arm+Vector3(45*side,3,0),Vector3(1,1,1),RED_LIGHT)
-
-func sweep(a: Vector3,b: Vector3) -> Vector3:
-	var nearest := Vector3.INF
-	var d := INF
-	for sec in sections:
-		if not sec.intact: continue
-		var point = sec.bounds.grow(.5).intersects_segment(a,b)
-		if point != null and a.distance_squared_to(point)<d:
-			nearest = point
-			d = a.distance_squared_to(point)
-	return nearest
 
 func fracture(p: Vector3):
 	# Floor columns lose support; adjacent bays can remain standing.
@@ -263,7 +156,7 @@ func fracture(p: Vector3):
 		broken += 1
 		var push = (sec.center-p).normalized()
 		var v = (push*9.0+Vector3.UP*10.0) if direct else Vector3(push.x*2,0,push.z*2)
-		falling.append({"sec":sec,"vel":v, "p":sec.center,"age":-dist*.008,"spin":Vector3(rng.randf_range(-.9,.9),rng.randf_range(-.6,.6),rng.randf_range(-.7,.7)),"angle":Vector3.ZERO,"direct":direct})
+		falling.append({"sec":sec,"vel":v, "p":sec.center,"age":-dist*.012,"spin":Vector3(rng.randf_range(-.9,.9),rng.randf_range(-.6,.6),rng.randf_range(-.7,.7)),"angle":Vector3.ZERO,"direct":direct})
 
 func _move(sec: Dictionary,pos: Vector3,rot: Basis,scale_factor: float):
 	var delta = Transform3D(rot.scaled(Vector3.ONE*scale_factor),pos)
@@ -272,26 +165,63 @@ func _move(sec: Dictionary,pos: Vector3,rot: Basis,scale_factor: float):
 		var original: Transform3D = parts[part[0]][part[1]][0]
 		batches[part[0]].set_instance_transform(part[1],delta*original)
 
+var wrecks: Array[Node3D] = []
+var fragments: Array[Dictionary] = []
+
+# After a short tilt, replace each slab with pieces that separate and settle.
+func _split(f: Dictionary):
+	var rubble = preload("res://geometry.gd").new()
+	add_child(rubble)
+	wrecks.append(rubble)
+	var half = f.sec.bounds.size*.5
+	var n = clampi(int((half.x+half.z)*.64),7,25)
+	for i in n:
+		var dim = Vector3(rng.randf_range(.15,.55)*half.x, rng.randf_range(.24,1.12), rng.randf_range(.16,.71)*half.z)
+		var src = f.sec.pieces[i%f.sec.pieces.size()]
+		var color: Color = parts[src[0]][src[1]][1]
+		var offset = Vector3(rng.randf_range(-.79,.79)*half.x,rng.randf_range(-.4,.4)*half.y,rng.randf_range(-.79,.79)*half.z)
+		var p = f.p+offset
+		var idx = rubble.box(p, dim,color.darkened(rng.randf_range(.12,.43)).to_html(false))
+		var vel = f.vel*.29+offset*.53+Vector3(rng.randf_range(-6,6),rng.randf_range(3,10),rng.randf_range(-6,6))
+		fragments.append({"node":rubble,"i":idx,"dim":dim,"p":p,"v":vel,"angle":f.angle,"spin":Vector3(rng.randf_range(-2,2),rng.randf_range(-1,1),rng.randf_range(-2,2)),"age":.0,"floor":dim.y*.5+rng.randf_range(.15,.93)})
+	rubble.bake()
+	for part in f.sec.pieces:
+		batches[part[0]].set_instance_transform(part[1],Transform3D(Basis.from_scale(Vector3.ONE*.0001),Vector3(0,-12,0)))
+
 func tick(dt: float):
 	for i in range(falling.size()-1,-1,-1):
 		var f = falling[i]
 		f.age += dt
 		if f.age < 0: continue
-		f.vel.y -= 42.0*dt
+		f.vel.y -= 34.0*dt
 		f.p += f.vel*dt
 		f.angle += f.spin*dt
-		var floor_y = f.sec.bounds.size.y*.12
-		if f.p.y < floor_y:
-			f.p.y = floor_y
-			f.vel *= Vector3(.67,-.26,.67)
-			f.spin *= .44
-		var k = lerpf(1,.31,smoothstep(.35,1.67,f.age))
-		_move(f.sec,f.p,Basis.from_euler(f.angle),k)
-		if f.age>3.1:
+		if f.age>(.37 if f.direct else .70) or f.p.y<1.6:
+			_split(f)
 			falling.remove_at(i)
+		else:
+			_move(f.sec,f.p,Basis.from_euler(f.angle),1.)
+	for i in range(fragments.size()-1,-1,-1):
+		var r = fragments[i]
+		r.age += dt
+		r.v.y -= 44.*dt
+		r.p += r.v*dt
+		r.angle += r.spin*dt
+		if r.p.y<r.floor:
+			r.p.y = r.floor
+			r.v *= Vector3(.65,-.19,.65)
+			r.spin *= .25
+			r.angle.x = wrapf(r.angle.x,-PI*.5,PI*.5)*.24
+			r.angle.z = wrapf(r.angle.z,-PI*.5,PI*.5)*.24
+			if absf(r.v.y)<1.9 or r.age>3:
+				fragments.remove_at(i)
+		r.node.batches.box.set_instance_transform(r.i,Transform3D(Basis.from_euler(r.angle)*Basis.from_scale(r.dim),r.p))
 
 func restore():
 	falling.clear()
+	fragments.clear()
+	for node in wrecks: node.free()
+	wrecks.clear()
 	for sec in sections:
 		if not sec.intact:
 			sec.intact = true

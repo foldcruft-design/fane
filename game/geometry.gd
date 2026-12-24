@@ -12,7 +12,17 @@ var meshes := {}
 func _mesh(kind: String) -> Mesh:
 	var m: Mesh
 	match kind.trim_suffix("+"):
-		"box": m = BoxMesh.new()
+		"box","tower","brick","ground","stone","glass","water": m = BoxMesh.new()
+		"leaf":
+			m = SphereMesh.new()
+			m.radial_segments = 7
+			m.rings = 4
+		"pine":
+			m = CylinderMesh.new()
+			m.height = 1.0
+			m.radial_segments = 8
+			m.top_radius = .016
+		"dust": m = QuadMesh.new()
 		"ball":
 			m = SphereMesh.new()
 			m.radial_segments = 24
@@ -37,6 +47,12 @@ func _mesh(kind: String) -> Mesh:
 	if kind.ends_with("+"):
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.material = mat
+	if kind=="dust":
+		var dust = ShaderMaterial.new()
+		dust.shader = preload("res://smoke.gdshader")
+		dust.set_shader_parameter("grain",grain)
+		m.material = dust
+	if kind in ["tower","brick","stone","glass","ground","water"]: _finish_surface(m,kind)
 	return m
 
 func piece(kind: String, p: Vector3, size: Vector3, color: String, rot = Vector3.ZERO) -> int:
@@ -72,3 +88,25 @@ func bake(shadows = true):
 			draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(draw)
 		batches[kind] = multi
+
+static var grain: ImageTexture
+func _finish_surface(m: Mesh, kind: String):
+	if grain==null:
+		var noise = FastNoiseLite.new()
+		noise.seed = 751
+		noise.frequency = .054
+		noise.fractal_octaves = 5
+		var img = noise.get_seamless_image(256,256)
+		img.generate_mipmaps()
+		grain = ImageTexture.create_from_image(img)
+	var shader = ShaderMaterial.new()
+	shader.shader = preload("res://surface.gdshader")
+	shader.set_shader_parameter("grain",grain)
+	if kind in ["tower","brick","glass","ground","water"]:
+		shader.set_shader_parameter(kind,true)
+	m.material = shader
+
+func set_lamps(level: float):
+	for kind in ["tower","brick"]:
+		if meshes.has(kind):
+			meshes[kind].material.set_shader_parameter("lamps",level)

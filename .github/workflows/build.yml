@@ -95,7 +95,7 @@ jobs:
           set -o pipefail
           godot --headless --path game --import 2>&1 | tee import.log
           timeout 75 godot --headless --path game -- --smoke 2>&1 | tee smoke.log
-          ! grep -E 'SCRIPT ERROR|^ERROR:' import.log smoke.log
+          if grep -E 'SCRIPT ERROR|^ERROR:' import.log smoke.log; then exit 1; fi
           grep -q 'FLIGHT TEST PASSED' smoke.log
       - name: Export and verify native APK
         run: |

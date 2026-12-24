@@ -314,7 +314,8 @@ func _impact_camera():
 	var height = .84 if district.last_event=="Воронка" else .28
 	var elevation_angle = clampf(height+inspect.y,.05,1.42)
 	var offset = Vector3(sin(angle)*cos(elevation_angle),sin(elevation_angle),cos(angle)*cos(elevation_angle))
-	camera.position = impact+offset*(17+17*smoothstep(.22,2.4,elapsed))
+	var pull_back = 6. if district.last_event=="Воронка" else 17.
+	camera.position = impact+offset*(17+pull_back*smoothstep(.22,2.4,elapsed))
 	var barrier = district.sweep(impact,camera.position)
 	if barrier!=Vector3.INF and barrier.distance_to(impact)>3:
 		camera.position = barrier.lerp(impact,.11)

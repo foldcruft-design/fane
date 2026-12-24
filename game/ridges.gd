@@ -3,13 +3,13 @@ extends MeshInstance3D
 func build(site: int):
 	var noise = FastNoiseLite.new()
 	noise.seed = 827+site
-	noise.frequency = .006
-	noise.fractal_octaves = 5
+	noise.frequency = .0028
+	noise.fractal_octaves = 3
 	var surf = SurfaceTool.new()
 	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var palette = ["253a50","374e61","496276","a8c6d6","d2e2e8"] if site==0 else ["523f42","805f54","a97756","bc8862","e7b07c"]
 	if site==2: palette = ["253f35","3e5637","506843","62784a","74804c"]
-	const COUNT = 240
+	const COUNT = 384
 	for row in 2:
 		var prev = PackedVector3Array()
 		for ring in 13:
@@ -21,7 +21,7 @@ func build(site: int):
 				var z = sin(angle)*radius
 				var offset = noise.get_noise_2d(x*.7,z*.7)
 				var rough = noise.get_noise_2d(x*3,z*3)
-				var y = -34+minf(1,ring/8.0)*(146+row*79+offset*217+rough*64)
+				var y = -34+minf(1,ring/8.0)*(146+row*79+offset*171+rough*29)
 				if site==2: y *= .5
 				current.append(Vector3(x,y,z))
 				if ring==0 or i==0: continue

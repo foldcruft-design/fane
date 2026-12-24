@@ -99,8 +99,8 @@ void fragment(){
 		shade *= (.71+.31*smoothstep(.0,.11,plank))*(.96+relief_value*.38);
 	} else if (sward) {
 		float patch=texture(grain,p*.032).r;
-		shade=.54+patch*.65+large*.32+relief_value*.73;
-		albedo=mix(albedo,vec3(.52,.38,.16),smoothstep(.56,.85,patch)*.39);
+		shade=.46+patch*.52+large*.25+relief_value*.51;
+		albedo=mix(albedo,vec3(.32,.23,.09),smoothstep(.56,.85,patch)*.39);
 	} else if (ground) {
 		shade = .50+gr*.19+large*.30+texture(grain,p*.51).r*.12+relief_value*.61;
 		if(albedo.g>albedo.r*1.04){

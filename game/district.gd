@@ -17,7 +17,7 @@ func _start(p: Vector3, size: Vector3, column: int = -1,group: int = -1):
 	_finish()
 	active = sections.size()
 	sections.append({"bounds":AABB(p-size*.5,size), "center":p, "column":column,
-		"pieces":[], "intact":true, "group":group,"holes":[], "solid":[AABB(p-size*.5,size)]})
+		"pieces":[], "panels":[], "intact":true, "group":group,"holes":[], "solid":[AABB(p-size*.5,size)]})
 	saved_offsets = {}
 	for kind in parts:
 		saved_offsets[kind] = parts[kind].size()
@@ -29,6 +29,14 @@ func _finish():
 		for index in range(first,parts[kind].size()):
 			sections[active].pieces.append([kind,index])
 	active = -1
+
+func _roof_part(p: Vector3,size: Vector3,tint: String,a: float):
+	var i=piece("zinc",p,size,tint,Vector3(0,0,a))
+	var shape = parts.zinc[i][0]*AABB(-Vector3.ONE*.5,Vector3.ONE)
+	var sec = sections[active]
+	sec.solid.append(shape)
+	sec.panels.append(shape)
+	sec.bounds=sec.bounds.merge(shape)
 
 func _hangar(x: float,z: float,num: int,accent: String):
 	# A stepped arch over six bays, including skylights and diagonal braces.
@@ -44,12 +52,16 @@ func _hangar(x: float,z: float,num: int,accent: String):
 				var a = j*.159
 				var x1 = 26*sin(a)
 				var y1 = 26*cos(a)-13
-				piece("zinc",p+Vector3(x1,h+y1,0),Vector3(4.44,.62,9.26),"57634e" if j%3 else "374f43",Vector3(0,0,-a))
-				if b==0 or b==5: box(p+Vector3(x1,h+y1*.5,0),Vector3(4.24,y1,8.96),"57634e")
+				_roof_part(p+Vector3(x1,h+y1,0),Vector3(4.44,.62,9.26),"57634e" if j%3 else "374f43",-a)
+				if b==0 or b==5:
+					var wall = p+Vector3(x1,h+y1*.5,0)
+					var dim = Vector3(4.24,y1,8.96)
+					box(wall,dim,"57634e")
+					sections[active].solid.append(AABB(wall-dim*.5,dim))
 		if shape==2:
 			for k in range(-1,2):
 				var roof_p = p+Vector3(k*15.3,h+2.7,0)
-				piece("zinc",roof_p,Vector3(16.13,.53,9.29),"a39074",Vector3(0,0,.27))
+				_roof_part(roof_p,Vector3(16.13,.53,9.29),"a39074",.27)
 				box(roof_p+Vector3(7.5,-.4,0),Vector3(.51,4.78,8.91),GLASS)
 				for s in [-1,1]:
 					beam(roof_p+Vector3(-7.5,-2.36,s*4.44),roof_p+Vector3(7.5,2.1,s*4.44),.33,STEEL)
@@ -216,7 +228,15 @@ func _breach(hit: Dictionary,p: Vector3):
 			if changed: break
 		if changed:
 			broken+=1
-			sec.solid=Breach.cut(sec.solid,holes)
+			var remaining = []
+			for b in sec.solid:
+				if sec.panels.has(b):
+					var shed=false
+					for cut in holes:
+						if b.intersects(cut): shed=true
+					if shed: continue
+				remaining.append(b)
+			sec.solid=Breach.cut(remaining,holes)
 			sec.intact=not sec.solid.is_empty()
 		sec.holes.append_array(holes)
 		for part in sec.pieces:
@@ -231,8 +251,23 @@ func _breach(hit: Dictionary,p: Vector3):
 	wrecks.append(edge)
 	for s in [-1,1]:
 		if normal==1 and s<0: continue
-		var mouth = center+face*s*(extent.size[normal]*.5+.09)
+		var mouth = p
+		mouth[normal] = hit.center[normal]+face[normal]*s*(hit.bounds.size[normal]*.5+.09)
 		if normal==1: mouth=p
+		# Line the exposed edges so the inside of a cut does not show wall windows.
+		if normal!=1 and s==1:
+			for cut in holes:
+				var across = cut.size.dot(side)
+				var depth = hit.bounds.size[normal]
+				for sign_u in [-1,1]:
+					var lining = cut.get_center()+side*sign_u*(across*.5-.08)
+					lining[normal]=hit.center[normal]
+					edge.box(lining,face.abs()*depth+Vector3.UP*cut.size.y+side*.22,"342a26")
+				for sign_v in [-1,1]:
+					var ledge = cut.get_center()+Vector3.UP*sign_v*cut.size.y*.5
+					ledge[normal]=hit.center[normal]
+					if cut==holes.front() and sign_v<0 or cut==holes.back() and sign_v>0:
+						edge.box(ledge,face.abs()*depth+side*across+Vector3.UP*.19,"2a2423")
 		for j in 38:
 			var a = j*TAU/38
 			var out = side*cos(a)+up*sin(a)
@@ -246,7 +281,7 @@ func _breach(hit: Dictionary,p: Vector3):
 				edge.beam(q,q-out*1.6+face*s*.9,.12,"493b31")
 	edge.bake()
 	_debris(p,side)
-	var base = p+face*.91
+	var base = p+face*.91+side*1.6
 	if normal!=1: base.y=maxf(.51,p.y-4.91)
 	_burn(base,side)
 	last_event = "Пролом"
@@ -264,11 +299,16 @@ func _debris(p: Vector3,side: Vector3):
 	var rubble = Batch.new()
 	add_child(rubble)
 	wrecks.append(rubble)
+	var pit = face.is_zero_approx()
 	for i in 48:
 		var dim = Vector3(rng.randf_range(.32,1.88),rng.randf_range(.17,.79),rng.randf_range(.45,1.45))
 		var at = p+side*rng.randf_range(-4,4)+Vector3.UP*rng.randf_range(-2,3)
+		if pit:
+			dim *= .51
+			at = p+Vector3.RIGHT.rotated(Vector3.UP,i*2.39)*2.5
 		var idx = rubble.box(at,dim,["584e45","393434","766357","6b6762"][i%4])
 		var vel = Vector3(rng.randf_range(-7,7),rng.randf_range(2,12),rng.randf_range(-7,7))+face*5.
+		if pit: vel = (at-p)*rng.randf_range(1.7,4.7)+Vector3.UP*rng.randf_range(7,14)
 		fragments.append({"node":rubble,"i":idx,"dim":dim,"p":at,"v":vel,"angle":Vector3.ZERO,"spin":vel*.39,"age":.0,"floor":dim.y*.5+rng.randf_range(.19,.62)})
 	rubble.bake()
 
@@ -362,6 +402,16 @@ func _split(f: Dictionary):
 	for part in f.sec.pieces:
 		batches[part[0]].set_instance_transform(part[1],Transform3D(Basis.from_scale(Vector3.ONE*.0001),Vector3(0,-12,0)))
 
+func _floor_height(p: Vector3):
+	for pit in craters:
+		var r = Vector2(p.x-pit.at.x,p.z-pit.at.z).length()*.2
+		if r<.38: return lerpf(-1.23,-.94,r/.38)
+		if r<.73: return lerpf(-.94,.04,(r-.38)/.35)
+		if r<.96: return lerpf(.04,1.04,(r-.73)/.23)
+		if r<1.19: return lerpf(1.04,.64,(r-.96)/.23)
+		if r<1.55: return maxf(.2,lerpf(.64,-.28,(r-1.19)/.36))
+	return .2
+
 func tick(dt: float):
 	for fire in fires:
 		if is_instance_valid(fire): fire.tick(dt)
@@ -383,8 +433,9 @@ func tick(dt: float):
 		r.v.y -= 44.*dt
 		r.p += r.v*dt
 		r.angle += r.spin*dt
-		if r.p.y<r.floor:
-			r.p.y = r.floor
+		var surface = _floor_height(r.p)+r.dim.y*.5 if not craters.is_empty() else r.floor
+		if r.p.y<surface:
+			r.p.y = surface
 			r.v *= Vector3(.65,-.19,.65)
 			r.spin *= .25
 			r.angle.x = wrapf(r.angle.x,-PI*.5,PI*.5)*.24
@@ -408,7 +459,7 @@ func restore():
 	wrecks.clear()
 	for sec in sections:
 		if not sec.intact or not sec.holes.is_empty():
-			sec.solid=[sec.bounds]
+			sec.solid=sec.initial.duplicate()
 			sec.holes.clear()
 			sec.intact = true
 			_move(sec,sec.center,Basis.IDENTITY,1.0)

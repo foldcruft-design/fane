@@ -23,6 +23,7 @@ func build(id: int):
 	bake()
 	landscape.bake()
 	for i in sections.size():
+		sections[i].initial=sections[i].solid.duplicate()
 		var bounds: AABB = sections[i].bounds.grow(1)
 		var lo = _cell(bounds.position)
 		var hi = _cell(bounds.end)

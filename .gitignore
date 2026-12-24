@@ -12,3 +12,5 @@ ios/
 *.log
 .env*
 !.env.example
+.godot/
+*.keystore

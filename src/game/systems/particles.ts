@@ -29,12 +29,35 @@ export class ParticlePool {
 
   constructor(capacity = 260) {
     this.capacity = capacity;
-    const geo = new THREE.DodecahedronGeometry(0.55, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+    const geo = new THREE.PlaneGeometry(1, 1);
+    // Each instance carries size on X/Y and lifetime opacity on Z.
+    const mat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.88,
       depthWrite: false,
+      vertexShader: `
+        varying vec2 offset;
+        varying vec3 tint;
+        varying float opacity;
+        void main(){
+          offset=uv*2.-1.;
+          tint=instanceColor;
+          opacity=instanceMatrix[2].z;
+          vec4 center=modelViewMatrix*instanceMatrix[3];
+          center.xy+=position.xy*instanceMatrix[0].x*2.;
+          gl_Position=projectionMatrix*center;
+        }
+      `,
+      fragmentShader: `
+        varying vec2 offset;
+        varying vec3 tint;
+        varying float opacity;
+        void main(){
+          float r=dot(offset,offset);
+          float haze=pow(max(0.,1.-r),2.);
+          gl_FragColor=vec4(tint,opacity*haze);
+          #include <colorspace_fragment>
+        }
+      `,
     });
     this.mesh = new THREE.InstancedMesh(geo, mat, capacity);
     this.mesh.frustumCulled = false;
@@ -76,7 +99,7 @@ export class ParticlePool {
     scale0: number,
     scale1: number,
     maxLife: number,
-    gravity = 0
+    gravity = 0,
   ): void {
     const p = this.items[this.cursor];
     this.cursor = (this.cursor + 1) % this.capacity;
@@ -112,7 +135,7 @@ export class ParticlePool {
         isFire ? 1.8 : 2.2,
         isFire ? 0.2 : 5.2,
         isFire ? 0.45 + Math.random() * 0.35 : 0.9 + Math.random() * 0.6,
-        isFire ? -6 : 2
+        isFire ? -6 : 2,
       );
     }
   }
@@ -132,7 +155,7 @@ export class ParticlePool {
         1.6,
         5.5,
         0.75 + Math.random() * 0.45,
-        -1
+        -1,
       );
     }
   }
@@ -159,8 +182,8 @@ export class ParticlePool {
       const t = p.life / p.maxLife;
       const s = p.scale0 + (p.scale1 - p.scale0) * t;
       _dummy.position.set(p.x, p.y, p.z);
-      _dummy.scale.set(s, s, s);
-      _dummy.rotation.set(t * 2.2, t * 1.4, 0);
+      _dummy.scale.set(s, s, (1 - t) * 0.84);
+      _dummy.rotation.set(0, 0, 0);
       _dummy.updateMatrix();
       this.mesh.setMatrixAt(i, _dummy.matrix);
       this.mesh.setColorAt(i, p.color);
@@ -184,6 +207,7 @@ export class ParticlePool {
   }
 
   dispose(): void {
+    this.mesh.dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }

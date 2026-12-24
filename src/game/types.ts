@@ -265,3 +265,19 @@ export interface FlightState {
   alive: boolean;
   boosting: boolean;
 }
+
+export interface RangeHud {
+  launched: boolean;
+  ended: boolean;
+  focus: boolean;
+  impact: string|null;
+  fps: number;
+  score: number;
+  hits: number;
+  elapsed: number;
+  speed: number;
+  altitude: number;
+  boosting: boolean;
+  cameraMode: CameraMode;
+  replayAvailable: boolean;
+}

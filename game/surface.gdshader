@@ -1,6 +1,10 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform sampler2D relief : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform bool sward = false;
+uniform bool zinc = false;
+uniform bool bark = false;
 uniform bool tower = false;
 uniform bool brick = false;
 uniform bool glass = false;
@@ -21,9 +25,17 @@ float rand1(vec2 p) {return fract(sin(dot(p,vec2(17.37,61.73)))*4375.29);}
 void fragment(){
 	vec2 p = world.xz+world.y*vec2(.73,.27);
 	vec3 albedo = COLOR.rgb;
+	vec2 uv0=UV*(abs(local.y)>.4999 ? dimensions.xz : vec2(abs(local.x)>.4999 ? dimensions.z : dimensions.x,dimensions.y));
+	if(ground||sward) uv0=world.xz;
+	vec2 uv1=uv0*(sward?.082:ground?.069:zinc?.21:.12);
+	if(bark) uv1*=vec2(.65,3.);
+	vec3 tiledata=texture(relief,uv1).rgb;
+	float relief_value=tiledata.b-.5;
+	NORMAL_MAP=vec3(tiledata.rg,1.);
+	NORMAL_MAP_DEPTH=water?0.:(ground?.34:sward?.68:.27);
 	float gr = texture(grain,p*.14).r;
 	float large = texture(grain,p*.014).r;
-	float shade = .8+.26*gr+.17*large;
+	float shade = .74+.26*gr+.17*large+relief_value*.43;
 	ROUGHNESS=.79;
 	if (water) {
 		vec2 uv = world.xz*.015;
@@ -52,6 +64,10 @@ void fragment(){
 				vec3 tint = mix(vec3(.065,.13,.166),vec3(.29,.434,.5),seed*.71+tile.y*.28);
 				if(!brick) tint+=vec3(.02,.056,.076)*sin(x*14.+world.y*.08);
 				albedo=tint;
+				float blind = smoothstep(.47,.49,seed-tile.y*.37);
+				albedo = mix(albedo,vec3(.39,.34,.29)*(.8+.15*cos(tile.y*87.)),blind*.68);
+				albedo += vec3(.12,.17,.22)*smoothstep(.42,.89,large+tile.y*.21);
+				NORMAL_MAP_DEPTH=.012;
 				float glow = (seed>.62 ? 1.0 : .0)*lamps;
 				if (edge<.02 || rect.x<.012) {
 					albedo*=.34;
@@ -73,8 +89,20 @@ void fragment(){
 	} else if (glass) {
 		albedo *= .82+.21*large+.18*gr;
 		ROUGHNESS=.36;
+	} else if (zinc) {
+		float seam = fract(uv0.x*1.5);
+		shade*=.75+.21*smoothstep(.03,.13,seam)+.12*smoothstep(.9,.94,seam);
+		ROUGHNESS=.42+.23*gr;
+		METALLIC=.19;
+	} else if(bark) {
+		float plank = fract(uv0.y*2.7);
+		shade *= (.71+.31*smoothstep(.0,.11,plank))*(.96+relief_value*.38);
+	} else if (sward) {
+		float patch=texture(grain,p*.032).r;
+		shade=.54+patch*.65+large*.32+relief_value*.73;
+		albedo=mix(albedo,vec3(.52,.38,.16),smoothstep(.56,.85,patch)*.39);
 	} else if (ground) {
-		shade = .50+gr*.19+large*.30+texture(grain,p*.51).r*.12;
+		shade = .50+gr*.19+large*.30+texture(grain,p*.51).r*.12+relief_value*.61;
 		if(albedo.g>albedo.r*1.04){
 			shade*=.92;
 		}

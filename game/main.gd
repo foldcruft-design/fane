@@ -38,6 +38,10 @@ var elevation := .0
 var look_offset := Vector2.ZERO
 var look_goal := Vector2.ZERO
 var input_axis := Vector2.ZERO
+var turn_rate := .0
+var inspect := Vector2.ZERO
+var inspected := false
+var cruise_roll := .0
 var left_hand := false
 var shake := true
 var assist := true
@@ -191,6 +195,8 @@ func deck():
 func launch():
 	wake.clear()
 	phase = Phase.FLIGHT
+	turn_rate=0.
+	cruise_roll=0.
 	input_axis = Vector2.ZERO
 	look_offset = Vector2.ZERO
 	deck_platform.hide()
@@ -240,18 +246,22 @@ func follow(dt: float, snap = false):
 	shadow.rotation.y = yaw
 
 func fly(dt: float, axis: Vector2):
-	var length01 = clampf((axis.length()-.078)/.922,0,1)
-	var desired = axis.normalized()*lerpf(length01*length01,length01,.57)
-	input_axis = input_axis.lerp(desired,1-exp(-dt*(15 if desired.is_zero_approx() else 9)))
+	var length01 = clampf((axis.length()-.048)/.952,0,1)
+	var desired = axis.normalized()*lerpf(length01*length01,length01,.43)
+	var stopping = desired.length_squared()<input_axis.length_squared() or desired.dot(input_axis)<0
+	input_axis = input_axis.lerp(desired,1-exp(-dt*(24. if stopping else 14.)))
 	axis = input_axis
 	var sensitivity_factor: float = [.67,1.0,1.42][sensitivity]
-	yaw -= axis.x*plane.TURN[model]*dt*sensitivity_factor
+	var turn = -axis.x*plane.TURN[model]*sensitivity_factor
+	turn_rate = lerpf(turn_rate,turn,1.-exp(-dt*(24. if stopping else 14.)))
+	yaw += turn_rate*dt
 	var target_pitch = clampf(axis.y*(1 if invert else -1)*sensitivity_factor,-1.1,1.1)
 	if assist:
 		pitch = lerpf(pitch,target_pitch,1-exp(-dt*6.7))
 	else:
 		pitch = clampf(pitch+target_pitch*dt*1.23,-1.13,1.13)
-	roll = lerpf(roll,-axis.x*.81,1-exp(-dt*7))
+	cruise_roll=lerpf(cruise_roll,-axis.x*.72,1.-exp(-dt*6.))
+	roll = cruise_roll+.045*sin(clock*2.7)*absf(axis.x)
 	speed = lerpf(speed,plane.PACE[model]*(1.72 if fast else 1.0),1-exp(-dt*2.35))
 	plane.rotation = Vector3(pitch,yaw,roll)
 	var old = plane.position
@@ -286,6 +296,8 @@ func crash(point: Vector3):
 	ui.release_all()
 	var before = district.broken
 	district.fracture(point)
+	inspect=Vector2.ZERO
+	inspected=false
 	last_break = district.broken - before
 	burst = Burst.new()
 	add_child(burst)
@@ -293,14 +305,21 @@ func crash(point: Vector3):
 	_impact_camera()
 
 func _impact_camera():
-	var angle = yaw+.38+.34*sin(elapsed*.49)
-	var offset = Vector3(sin(angle),.47,cos(angle))*(21+27*smoothstep(0,2.1,elapsed))
-	camera.position = impact+offset
+	var heading = yaw
+	var wall = district.face
+	if absf(wall.x)+absf(wall.z)>.5:
+		heading=atan2(wall.x,wall.z)
+	var sweep = .33*cos(elapsed*.49) if not inspected else 0.
+	var angle = heading+sweep+inspect.x
+	var height = .84 if district.last_event=="Воронка" else .28
+	var elevation_angle = clampf(height+inspect.y,.05,1.42)
+	var offset = Vector3(sin(angle)*cos(elevation_angle),sin(elevation_angle),cos(angle)*cos(elevation_angle))
+	camera.position = impact+offset*(17+17*smoothstep(.22,2.4,elapsed))
 	var barrier = district.sweep(impact,camera.position)
-	if barrier!=Vector3.INF and barrier.distance_to(impact)>6:
+	if barrier!=Vector3.INF and barrier.distance_to(impact)>3:
 		camera.position = barrier.lerp(impact,.11)
 	if shake: camera.position += Vector3(.26*cos(elapsed*41),.21*sin(elapsed*46),0)*maxf(0,1-elapsed*1.7)
-	camera.look_at(impact+Vector3.UP*2.4)
+	camera.look_at(impact-Vector3.UP*.84)
 	camera.fov = 62
 
 func toggle_pause():
@@ -359,9 +378,13 @@ func step(dt: float):
 		_deck_pose()
 	elif phase==Phase.FLIGHT:
 		var keys = Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
-		fly(dt,(aim+keys).limit_length())
+		# Bound the step for reproducible turns across different refresh rates.
+		var count = maxi(1,ceili(dt*119.9))
+		for i in count:
+			fly(dt/count,(aim+keys).limit_length())
+			if phase!=Phase.FLIGHT: break
 	elif replay:
-		playback += dt*16
+		playback += dt*17
 		var idx = int(playback)
 		if idx>=course.size()-1:
 			toggle_pause()

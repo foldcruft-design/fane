@@ -13,11 +13,11 @@ var site := 0
 var landscape: Node3D
 var saved_offsets := {}
 
-func _start(p: Vector3, size: Vector3, column: int = -1):
+func _start(p: Vector3, size: Vector3, column: int = -1,group: int = -1):
 	_finish()
 	active = sections.size()
 	sections.append({"bounds":AABB(p-size*.5,size), "center":p, "column":column,
-		"pieces":[], "intact":true})
+		"pieces":[], "intact":true, "group":group,"holes":[], "solid":[AABB(p-size*.5,size)]})
 	saved_offsets = {}
 	for kind in parts:
 		saved_offsets[kind] = parts[kind].size()
@@ -32,11 +32,27 @@ func _finish():
 
 func _hangar(x: float,z: float,num: int,accent: String):
 	# A stepped arch over six bays, including skylights and diagonal braces.
+	var group = sections.size()
 	for b in 6:
 		var p = Vector3(x,0,z+(b-2.5)*9)
-		var h = 16.0 + min(b,5-b)*2.6
-		_start(p+Vector3.UP*h*.5,Vector3(47,h,9))
-		box(p+Vector3.UP*h*.5,Vector3(45.8,h,8.94),"8096a6" if b%2 else "91a3ad")
+		var shape = posmod(num+int(x>0),3)
+		var h = [16.0 + min(b,5-b)*2.6,14.4,18.3][shape]
+		_start(p+Vector3.UP*h*.5,Vector3(47,h,9),-1,group)
+		piece("zinc",p+Vector3.UP*h*.5,Vector3(45.8,h,8.99),["758693","586452","80644e"][shape])
+		if shape==1:
+			for j in range(-6,7):
+				var a = j*.159
+				var x1 = 26*sin(a)
+				var y1 = 26*cos(a)-13
+				piece("zinc",p+Vector3(x1,h+y1,0),Vector3(4.44,.62,9.26),"57634e" if j%3 else "374f43",Vector3(0,0,-a))
+				if b==0 or b==5: box(p+Vector3(x1,h+y1*.5,0),Vector3(4.24,y1,8.96),"57634e")
+		if shape==2:
+			for k in range(-1,2):
+				var roof_p = p+Vector3(k*15.3,h+2.7,0)
+				piece("zinc",roof_p,Vector3(16.13,.53,9.29),"a39074",Vector3(0,0,.27))
+				box(roof_p+Vector3(7.5,-.4,0),Vector3(.51,4.78,8.91),GLASS)
+				for s in [-1,1]:
+					beam(roof_p+Vector3(-7.5,-2.36,s*4.44),roof_p+Vector3(7.5,2.1,s*4.44),.33,STEEL)
 		box(p+Vector3.UP*(h+.2),Vector3(48,.62,9.3),BONE)
 		box(p+Vector3.UP*(h+.58),Vector3(34,.22,4),GLASS)
 		for s in [-1,1]:
@@ -87,7 +103,7 @@ func _tower(x: float,z: float,height: int):
 		var cap = n >= height-2
 		var p = Vector3(x,3.25+n*6.5,z)
 		var w = 27.0 if cap else 17.0
-		_start(p,Vector3(w,6.5,w),column)
+		_start(p,Vector3(w,6.5,w),column,column)
 		box(p,Vector3(w-.4,6.48,w-.4),"567181" if cap else "b3c2c7")
 		box(p+Vector3.UP*2.85,Vector3(w+1.4,.77,w+1.4),BONE)
 		box(p-Vector3.UP*2.95,Vector3(w+.6,.57,w+.6),HOT if cap else DARK)
@@ -142,21 +158,179 @@ func _yard(x: float,z: float):
 					box(p+Vector3(s*1.67,0,8.94),Vector3(3.2,4.24,.15),STEEL)
 					box(p+Vector3(s*.89,0,9.11),Vector3(.16,4.13,.14),TIN)
 
-func fracture(p: Vector3):
-	# Floor columns lose support; adjacent bays can remain standing.
-	var lost_support = {}
+const Breach = preload("res://breach.gd")
+const Batch = preload("res://geometry.gd")
+var repairs := {}
+var craters := []
+var ash := []
+var fires := []
+var last_event := ""
+var face := Vector3.ZERO
+var lamp_level := .0
+
+func set_lamps(level: float):
+	lamp_level = level
+	super.set_lamps(level)
+	for patch in repairs.values(): patch.set_lamps(level)
+
+func _nearest(p: Vector3):
+	var best = 1.0
+	var result = null
 	for sec in sections:
 		if not sec.intact: continue
-		var bounds: AABB = sec.bounds
-		var dist = p.distance_to(p.clamp(bounds.position,bounds.end))
-		var direct = dist < 12.0
-		if not direct and not lost_support.has(sec.column): continue
-		if sec.column >= 0: lost_support[sec.column] = true
-		sec.intact = false
-		broken += 1
-		var push = (sec.center-p).normalized()
-		var v = (push*9.0+Vector3.UP*10.0) if direct else Vector3(push.x*2,0,push.z*2)
-		falling.append({"sec":sec,"vel":v, "p":sec.center,"age":-dist*.012,"spin":Vector3(rng.randf_range(-.9,.9),rng.randf_range(-.6,.6),rng.randf_range(-.7,.7)),"angle":Vector3.ZERO,"direct":direct})
+		for b: AABB in sec.solid:
+			var dist = p.distance_squared_to(p.clamp(b.position,b.end))
+			if dist<best:
+				best=dist
+				result=sec
+	return result
+
+func _breach(hit: Dictionary,p: Vector3):
+	var extent: AABB = hit.bounds
+	for sec in sections:
+		if sec.group==hit.group: extent=extent.merge(sec.bounds)
+	var local = p-extent.get_center()
+	var normal = (local/(extent.size*.5)).abs().max_axis_index()
+	face = Vector3.ZERO
+	face[normal] = signf(local[normal])
+	var center = p
+	center[normal] = extent.get_center()[normal]
+	var length = extent.size[normal]+12.
+	if normal==1 and length>26.:
+		center.y=p.y
+		length=25.
+	var holes = Breach.channel(center,normal,length,5.65)
+	var patch = Batch.new()
+	var old = repairs.get(hit.group)
+	if old: old.free()
+	add_child(patch)
+	repairs[hit.group]=patch
+	for sec in sections:
+		if sec.group!=hit.group: continue
+		var changed = false
+		for b in sec.solid:
+			for cut in holes:
+				if b.intersects(cut):
+					changed=true
+					break
+			if changed: break
+		if changed:
+			broken+=1
+			sec.solid=Breach.cut(sec.solid,holes)
+			sec.intact=not sec.solid.is_empty()
+		sec.holes.append_array(holes)
+		for part in sec.pieces:
+			Breach.damage_batch(self,part,sec.holes,patch)
+	patch.bake()
+	patch.set_lamps(lamp_level)
+	var side = Vector3.RIGHT if normal!=0 else Vector3.BACK
+	var up = Vector3.UP if normal!=1 else Vector3.BACK
+	# Blackened concrete, bent strips and fractured ledges around both openings.
+	var edge = Batch.new()
+	add_child(edge)
+	wrecks.append(edge)
+	for s in [-1,1]:
+		if normal==1 and s<0: continue
+		var mouth = center+face*s*(extent.size[normal]*.5+.09)
+		if normal==1: mouth=p
+		for j in 38:
+			var a = j*TAU/38
+			var out = side*cos(a)+up*sin(a)
+			var q = mouth+out*rng.randf_range(5.33,6.12)
+			if q.y<.3: continue
+			var size = Vector3.ONE*rng.randf_range(.67,1.56)
+			size[normal] = rng.randf_range(.69,2.1)
+			edge.box(q,size,["332722","49382f","231f1e","605247"][j%4],out*.4)
+			if j%3==0:
+				edge.beam(q,q+out*rng.randf_range(1.7,3.8)+side*.36,.16,"241f1c")
+				edge.beam(q,q-out*1.6+face*s*.9,.12,"493b31")
+	edge.bake()
+	_debris(p,side)
+	var base = p+face*.91
+	if normal!=1: base.y=maxf(.51,p.y-4.91)
+	_burn(base,side)
+	last_event = "Пролом"
+
+func _burn(at: Vector3,side: Vector3):
+	var fire = preload("res://hearth.gd").new()
+	add_child(fire)
+	fire.ignite(at,side)
+	fires.append(fire)
+	if fires.size()>6:
+		var old = fires.pop_front()
+		if is_instance_valid(old): old.free()
+
+func _debris(p: Vector3,side: Vector3):
+	var rubble = Batch.new()
+	add_child(rubble)
+	wrecks.append(rubble)
+	for i in 48:
+		var dim = Vector3(rng.randf_range(.32,1.88),rng.randf_range(.17,.79),rng.randf_range(.45,1.45))
+		var at = p+side*rng.randf_range(-4,4)+Vector3.UP*rng.randf_range(-2,3)
+		var idx = rubble.box(at,dim,["584e45","393434","766357","6b6762"][i%4])
+		var vel = Vector3(rng.randf_range(-7,7),rng.randf_range(2,12),rng.randf_range(-7,7))+face*5.
+		fragments.append({"node":rubble,"i":idx,"dim":dim,"p":at,"v":vel,"angle":Vector3.ZERO,"spin":vel*.39,"age":.0,"floor":dim.y*.5+rng.randf_range(.19,.62)})
+	rubble.bake()
+
+func _ground_hit(p: Vector3):
+	var at = Vector3(p.x,0,p.z)
+	var solid = false
+	for k in ["ground","sward"]:
+		for item in landscape.parts.get(k,[]):
+			if (item[0]*AABB(-Vector3.ONE*.5,Vector3.ONE)).grow(.04).has_point(at):
+				solid=true
+				break
+	if not solid:
+		last_event="Вода"
+		return
+	last_event="Воронка"
+	for pit in craters:
+		if pit.at.distance_to(at)<10.: return
+	var bowl = Breach.bowl(at,5.)
+	add_child(bowl)
+	craters.append({"at":at,"rim":bowl})
+	if craters.size()>16: craters.pop_front().rim.free()
+	_cut_terrain()
+	_debris(at+Vector3.UP*2.,Vector3.RIGHT)
+
+func _cut_terrain():
+	for part in ash:
+		landscape.batches[part[0]].set_instance_transform(part[1],landscape.parts[part[0]][part[1]][0])
+	ash.clear()
+	if repairs.has(-1): repairs[-1].free()
+	repairs.erase(-1)
+	if craters.is_empty(): return
+	var patch = Batch.new()
+	add_child(patch)
+	repairs[-1]=patch
+	var cuts = []
+	for pit in craters:
+		cuts.append_array(Breach.channel(pit.at,1,10.,4.47))
+	for k in ["ground","sward","box","box+"]:
+		var list = landscape.parts.get(k,[])
+		for i in list.size():
+			if list[i][0].origin.y>1.3: continue
+			if Breach.damage_batch(landscape,[k,i],cuts,patch): ash.append([k,i])
+	patch.bake()
+
+func fracture(p: Vector3):
+	face = Vector3.ZERO
+	var hit = _nearest(p)
+	if hit==null:
+		_ground_hit(p)
+		return
+	if hit.group>=0:
+		_breach(hit,p)
+		return
+	last_event="Обрушение"
+	for sec in sections:
+		if not sec.intact: continue
+		if sec!=hit and (hit.column<0 or sec.column!=hit.column or sec.center.y<hit.center.y): continue
+		sec.intact=false
+		broken+=1
+		var v = (sec.center-p).normalized()*4.+Vector3.UP*4.
+		falling.append({"sec":sec,"vel":v,"p":sec.center,"age":-.08,"spin":Vector3(.51,-.47,.65),"angle":Vector3.ZERO,"direct":sec==hit})
+	_burn(Vector3(p.x,.46,p.z),Vector3.RIGHT)
 
 func _move(sec: Dictionary,pos: Vector3,rot: Basis,scale_factor: float):
 	var delta = Transform3D(rot.scaled(Vector3.ONE*scale_factor),pos)
@@ -189,6 +363,8 @@ func _split(f: Dictionary):
 		batches[part[0]].set_instance_transform(part[1],Transform3D(Basis.from_scale(Vector3.ONE*.0001),Vector3(0,-12,0)))
 
 func tick(dt: float):
+	for fire in fires:
+		if is_instance_valid(fire): fire.tick(dt)
 	for i in range(falling.size()-1,-1,-1):
 		var f = falling[i]
 		f.age += dt
@@ -218,12 +394,22 @@ func tick(dt: float):
 		r.node.batches.box.set_instance_transform(r.i,Transform3D(Basis.from_euler(r.angle)*Basis.from_scale(r.dim),r.p))
 
 func restore():
+	for pit in craters: pit.rim.free()
+	craters.clear()
+	_cut_terrain()
+	for patch in repairs.values(): patch.free()
+	repairs.clear()
+	for fire in fires:
+		if is_instance_valid(fire): fire.free()
+	fires.clear()
 	falling.clear()
 	fragments.clear()
 	for node in wrecks: node.free()
 	wrecks.clear()
 	for sec in sections:
-		if not sec.intact:
+		if not sec.intact or not sec.holes.is_empty():
+			sec.solid=[sec.bounds]
+			sec.holes.clear()
 			sec.intact = true
 			_move(sec,sec.center,Basis.IDENTITY,1.0)
 	broken = 0

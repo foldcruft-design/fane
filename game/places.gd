@@ -45,14 +45,16 @@ func sweep(a: Vector3,b: Vector3) -> Vector3:
 			for i in buckets.get(Vector2i(x,z),[]):
 				var sec = sections[i]
 				if not sec.intact: continue
-				var point = sec.bounds.grow(.45).intersects_segment(a,b)
-				if point!=null and a.distance_squared_to(point)<d:
-					nearest = point
-					d = a.distance_squared_to(point)
+				for solid in sec.solid:
+					var point = solid.grow(.45).intersects_segment(a,b)
+					if point!=null and a.distance_squared_to(point)<d:
+						nearest = point
+						d = a.distance_squared_to(point)
 	return nearest
 
 func ground(x: float,z: float,width: float,length: float,tint: String,level = .0):
-	landscape.piece("ground",Vector3(x,level-1.6,z),Vector3(width,3.2,length),tint)
+	var grassy = Color(tint).g>Color(tint).b*1.23 and width>65
+	landscape.piece("sward" if grassy else "ground",Vector3(x,level-1.6,z),Vector3(width,3.2,length),tint)
 
 func _trees(x: float,z: float,r: float=1.0,pine=false):
 	var p = Vector3(x,0,z)
@@ -199,40 +201,122 @@ func _avenues():
 				for k in 3: _trees(x+s*32,z-21+20*k,.87)
 				for k in 6:
 					landscape.box(Vector3(x+s*50-8.5+k*3.25,.285,z-34),Vector3(1.59,.18,4.2),"d8d1bd")
+			if (i+j)%3!=0:
+				_car(x-39,z+13,["944534","aea789","2c505a","5c6e80"][posmod(i+j*3,4)])
+				_car(x-39,z+21,"cbc6b1")
 			if i==2 or i==-4:
 				_block(x+165 if i==2 else x-103,z,42,40,rng.randi_range(5,15),false)
 	_block(0,-153,45,38,12,false)
 
 func _block(x: float,z: float,wid: float,dep: float,n: int,stone: bool):
-	var color = WALL[rng.randi()%5]
+	# A stepped glazed spire, courtyards with loggias, a red brick mill,
+	# terraced gardens, an exoskeleton tower and a horizontal arcade.
+	var style = posmod(roundi(x/100.)*3+roundi(z/100.)*5+floori(x/100.),6)
+	if n<=2: style=5
+	if n>=12 and style==5: style=0
+	if x==0: style=4
+	var color = ["64919c","c3ae93","934e38","d4cfc2","40505f","7c867c"][style]
+	var trim = ["a2bfbe","995e42","54372b","5a6c58","e1d3b9","ac7138"][style]
 	var column = sections.size()
 	for f in n:
 		var y = f*5.1+2.55
 		var point = Vector3(x,y,z)
-		var w0 = wid*.81 if f>=n-2 and n>=10 else wid
-		var d0 = dep*.86 if f>=n-2 and n>=10 else dep
-		_start(point,Vector3(w0,5.1,d0),column)
-		piece("brick" if stone else "tower",point,Vector3(w0,5.03,d0),color if f>0 else "535754")
-		box(point+Vector3.UP*2.39,Vector3(w0+.7,.325,d0+.62),"888c89" if f%4 else "414745")
+		var w0 = wid
+		var d0 = dep
+		match style:
+			0:
+				var level = floorf(3.3*f/n)
+				w0 *= 1.-level*.15
+				d0 *= 1.-level*.11
+			1:
+				if f==n-1:
+					w0*=.79
+					d0*=.81
+			2:
+				if f>=n-2: d0*=.71
+			3:
+				var step = floorf(f/2.)
+				w0 *= 1.-step*.064
+				point.x+=step*wid*.026
+			4:
+				if f>1:
+					d0*=.79
+					w0*=.81
+		_start(point,Vector3(w0,5.1,d0),column,column)
+		var masonry = style in [1,2,3] or (stone and style==5)
+		piece("brick" if masonry else "tower",point,Vector3(w0,5.09,d0),color if f>0 else "484743")
+		var cap = Vector3(w0+.68,.33,d0+.65)
+		if style in [1,3,5]: cap+=Vector3(2,.12,2.1)
+		box(point+Vector3.UP*2.39,cap,trim if style!=2 or f%3==0 else color)
 		for s in [-1,1]:
-			for t in [-1,1]:
-				box(point+Vector3((w0*.5-.4)*s,0,(d0*.5-.4)*t),Vector3(1.06,5.09,1.03),"a6a496")
+			var q = point+Vector3.BACK*s*d0*.5
 			if f==0:
-				box(point+Vector3(0,0,s*d0*.5),Vector3(7,4.86,.19),"1c2933")
-				box(point+Vector3(0,1.74,s*(d0*.5+1.23)),Vector3(12,.32,3.8),"564d48")
-			elif stone:
-				box(point+Vector3(0,-1.84,s*(d0*.5+.71)),Vector3(w0*.61,.32,2.4),"9d9990")
-				box(point+Vector3(0,-1.04,s*(d0*.5+1.75)),Vector3(w0*.61,1.32,.19),"4b5e60")
-			else:
-				box(point+Vector3(s*(w0*.5+.05),0,0),Vector3(.51,5.11,2.25),"495052")
+				box(q,Vector3(7,4.86,.19),"1c2933")
+				box(q+Vector3(0,1.74,s*1.23),Vector3(12,.32,3.8),trim)
+				for k in [-1,1]:
+					box(q+Vector3(k*4.8,-.4,2.6*s),Vector3(.32,4.2,.32),STEEL)
+			match style:
+				0:
+					for k in [-2,-1,0,1,2]:
+						box(q+Vector3.RIGHT*w0*k*.223,Vector3(.33,5.1,1.35),trim)
+						box(point+Vector3(s*w0*.5,0,d0*k*.223),Vector3(1.35,5.1,.33),trim)
+				1,3:
+					for k in [-1,1]:
+						var balc = q+Vector3(w0*.29*k,-2.16,s*1.18)
+						box(balc,Vector3(w0*.32,.32,2.7),BONE)
+						box(balc+Vector3(0,.82,1.14*s),Vector3(w0*.32,1.37,.18),trim)
+						if style==3:
+							piece("leaf",balc+Vector3(1,1.57,.49*s),Vector3(4,1.9,1.35),"62783a")
+					box(point+Vector3(s*w0*.5,0,0),Vector3(1.2,5.1,d0*.29),trim)
+				2:
+					for k in range(-2,3):
+						piece("stone",q+Vector3.RIGHT*w0*k*.235,Vector3(.92,5.1,.97),"b88568")
+					box(point+Vector3(s*w0*.5,0,-.16*d0),Vector3(2.6,5.1,4.8),"864b3b")
+				4:
+					for k in [-1,1]:
+						var t = 1 if f%2 else -1
+						var center = q+Vector3(w0*.25*k,0,.58*s)
+						beam(center+Vector3(-w0*.25,2.55*t*k,0),center+Vector3(w0*.25,-2.55*t*k,0),.56,trim)
+						box(point+Vector3(s*w0*.5,0,k*d0*.48),Vector3(1.36,5.1,1.36),trim)
+				5:
+					for k in 6:
+						box(q+Vector3((k-2.5)*w0/6.,1.61,s*1.73),Vector3(w0/6.,.41,3.6),trim if k%2 else BONE,Vector3(.13*s,0,0))
 		if f==n-1:
-			box(point+Vector3.UP*2.63,Vector3(w0-1,.35,d0-1),"525757")
-			for s in [-1,1]:
-				box(point+Vector3(5*s,4,-3),Vector3(7,3,7),"777769")
-				piece("tube",point+Vector3(5*s,5.5,-3),Vector3(5,.48,5),DARK)
-			if n>=10:
-				box(point+Vector3(0,10,6),Vector3(.36,15,.36),TIN)
-				piece("box+",point+Vector3(0,17.6,6),Vector3(.6,.81,.6),RED_LIGHT)
+			var roof = point+Vector3.UP*2.66
+			piece("zinc",roof,Vector3(w0-.6,.33,d0-.6),"4c5150")
+			match style:
+				0,4:
+					box(roof+Vector3.UP*1.8,Vector3(w0*.62,3.4,d0*.64),STEEL)
+					for k in [-1,1]:
+						box(roof+Vector3(k*2,8,0),Vector3(.39,15,.39),TIN)
+						piece("box+",roof+Vector3(k*2,15.6,0),Vector3(.64,.83,.64),RED_LIGHT)
+				1:
+					for k in [-1,1]:
+						var a = atan(8./d0)
+						piece("zinc",roof+Vector3(0,2,d0*.25*k),Vector3(w0+1,.6,d0*.5/cos(a)+1),"574742",Vector3(a*k,0,0))
+				2:
+					for k in [-1,1]:
+						var chimney = roof+Vector3(k*w0*.37,7,0)
+						piece("tube",chimney,Vector3(3.2,14,3.2),"783e35")
+						piece("tube",chimney+Vector3.UP*5,Vector3(3.23,1.66,3.23),"d4b69c")
+				3:
+					for k in 6:
+						piece("leaf",roof+Vector3((k-2.5)*3.,1,1),Vector3(4,3.2,3.7),"475d34")
+				5:
+					for k in [-1,1]:
+						box(roof+Vector3(k*8,.75,0),Vector3(7,1.5,4.2),TIN)
+						piece("tube",roof+Vector3(k*8,1.62,0),Vector3(3,.25,3),DARK)
+
+func _car(x,z,tint):
+	var q = Vector3(x,.96,z)
+	var g = landscape
+	g.box(q,Vector3(2.51,.94,5.41),tint)
+	g.box(q+Vector3.UP*.74,Vector3(2.35,.86,3.22),"263843")
+	g.box(q+Vector3.UP*1.2,Vector3(2.41,.2,3.12),tint)
+	for s in [-1,1]:
+		for t in [-1,1]:
+			g.piece("tube",q+Vector3(s*1.22,-.28,t*1.69),Vector3(.96,.29,.96),DARK,Vector3(0,0,PI*.5))
+			g.box(q+Vector3(s*.82,.13,2.71*t),Vector3(.59,.29,.08),BONE if t>0 else "cd3324")
 
 func _meadow():
 	var g = landscape
@@ -250,6 +334,8 @@ func _meadow():
 			if i%2==0:
 				_cottage(s*68,z+10,true)
 				_silo(s*86,z+16)
+		for pz in [-265,42,274]:
+			_windmill(s*74,pz)
 		for i in 145:
 			var x = rng.randf_range(300,408)*s
 			_trees(x,rng.randf_range(-524,526),rng.randf_range(.98,2.23),true)
@@ -290,14 +376,15 @@ func _silo(x,z):
 
 func _cottage(x,z,barn):
 	var col = sections.size()
-	var width = 21 if barn else 16
-	var depth = 22 if barn else 14
-	var peak = 12.6 if barn else 7.7
+	var style = posmod(roundi(z/55.)+signi(int(x)),4)
+	var width = 21 if barn else [15,18,16,19][style]
+	var depth = 22 if barn else [12,16,19,15][style]
+	var peak = 12.6 if barn else [7.7,5.1,8.4,6.6][style]
 	var base = Vector3(x,peak*.5,z)
 	var wall = "824638" if barn else ["c6b190","aea391","987557","c9c4ac"][rng.randi()%4]
 	var roof = SHINGLE[rng.randi()%SHINGLE.size()]
-	_start(base,Vector3(width,peak,depth),col)
-	piece("stone",base,Vector3(width,peak,depth),wall)
+	_start(base,Vector3(width,peak,depth),col,col if barn else -1)
+	piece("bark",base,Vector3(width,peak,depth),wall)
 	box(Vector3(x,.51,z),Vector3(width+.6,.98,depth+1),"666456")
 	for s in [-1,1]:
 		for t in [-1,1]:
@@ -309,20 +396,51 @@ func _cottage(x,z,barn):
 		else:
 			box(Vector3(x,1.94,z+s*depth*.5),Vector3(2.46,3.84,.32),"463b31")
 			for q in [-1,1]:
-				for y in [2.78,5.86]:
+				for y in ([2.78,5.86] if peak>7. else [2.73]):
 					var win = Vector3(x+s*width*.5,y,z+q*3.55)
 					box(win,Vector3(.48,2.55,2.76),"ddd3b7")
 					box(win,Vector3(.56,2.14,2.36),GLASS)
 					box(win,Vector3(.59,2.14,.12),BONE)
 					box(Vector3(x+q*4.8,y,z+s*depth*.5),Vector3(2.65,2.24,.32),"354651")
 			box(Vector3(x,4.39,z+s*(depth*.5+1)),Vector3(5.52,.34,3),roof,Vector3(.18*s,0,0))
-	_start(Vector3(x,peak+1.92,z),Vector3(width+.8,4.45,depth+1),col)
+	if not barn:
+		for k in [-1,1]:
+			var porch = Vector3(x+k*width*.5,0,z)
+			if style==1:
+				piece("bark",porch+Vector3(k*1.3,.42,0),Vector3(3.3,.8,depth*.85),"a37855")
+				for j in [-1,0,1]:
+					box(porch+Vector3(k*2.68,2.21,j*5),Vector3(.34,4.2,.34),BONE)
+				piece("zinc",porch+Vector3(k*1.4,4.44,0),Vector3(3.96,.28,depth*.91),roof,Vector3(0,0,-k*.21))
+			elif style==2:
+				box(porch+Vector3(k*.43,5.51,0),Vector3(1.63,.24,10.02),BONE)
+				for j in range(-4,5): box(porch+Vector3(k*1.12,6.14,j),Vector3(.09,1.24,.11),BONE)
+				box(porch+Vector3(k*1.12,6.71,0),Vector3(.12,.15,9),BONE)
+			elif style==3:
+				piece("stone",porch+Vector3(0,2.72,0),Vector3(2.28,5.44,3.3),"995540")
+	_start(Vector3(x,peak+1.92,z),Vector3(width+.8,4.45,depth+1),col,col if barn else -1)
 	for i in 9:
 		box(Vector3(x,peak+.25+.56*i,z),Vector3(width*(1-i*.111),.57,depth-.08),wall)
 	for s in [-1,1]:
 		var rot = Vector3(0,0,-s*atan(10./width))
-		box(Vector3(x+s*width*.25,peak+2.42,z),Vector3(sqrt(width*width*.25+25)+1.4,.47,depth+1.74),roof,rot)
+		piece("zinc",Vector3(x+s*width*.25,peak+2.42,z),Vector3(sqrt(width*width*.25+25)+1.4,.47,depth+1.74),roof,rot)
 		for j in 6:
 			box(Vector3(x+s*width*.25,peak+2.61,z+(j-2.5)*depth*.18),Vector3(sqrt(width*width*.25+25)+1.3,.22,.11),"63534a",rot)
 	box(Vector3(x,peak+5,z),Vector3(.4,.43,depth+1.8),"483832")
 	box(Vector3(x+3.55,peak+4,z-3),Vector3(1.2,5,1.4),"735245")
+
+func _windmill(x,z):
+	var p=Vector3(x,0,z)
+	_start(p+Vector3.UP*12,Vector3(11,24,11))
+	piece("tube",p+Vector3.UP*10,Vector3(10,20,10),"dfcdb2")
+	piece("cone",p+Vector3.UP*22,Vector3(13,6,13),"773836")
+	for k in [3,11,18]:
+		piece("tube",p+Vector3.UP*k,Vector3(10.47,.65,10.47),"563e32")
+	var hub=p+Vector3(0,17,6.4)
+	piece("ball",hub,Vector3.ONE*2.42,"573e32")
+	for k in 4:
+		var a = k*PI*.5+.64
+		var d = Vector3.UP.rotated(Vector3.BACK,a)
+		var n = Vector3.RIGHT.rotated(Vector3.BACK,a)
+		beam(hub,hub+d*13,.51,"49362a")
+		box(hub+d*8.15+n*1.1,Vector3(2.19,9.42,.23),"d7bb93",Vector3(0,0,a))
+		for t in range(4,14,2): beam(hub+d*t,hub+d*t+n*2.24,.25,"694939")

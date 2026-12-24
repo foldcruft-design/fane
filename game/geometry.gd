@@ -12,7 +12,7 @@ var meshes := {}
 func _mesh(kind: String) -> Mesh:
 	var m: Mesh
 	match kind.trim_suffix("+"):
-		"box","tower","brick","ground","stone","glass","water": m = BoxMesh.new()
+		"box","tower","brick","ground","stone","glass","water","sward","zinc","bark": m = BoxMesh.new()
 		"leaf":
 			m = SphereMesh.new()
 			m.radial_segments = 7
@@ -22,7 +22,7 @@ func _mesh(kind: String) -> Mesh:
 			m.height = 1.0
 			m.radial_segments = 8
 			m.top_radius = .016
-		"dust": m = QuadMesh.new()
+		"dust","fire": m = QuadMesh.new()
 		"ball":
 			m = SphereMesh.new()
 			m.radial_segments = 24
@@ -47,12 +47,12 @@ func _mesh(kind: String) -> Mesh:
 	if kind.ends_with("+"):
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.material = mat
-	if kind=="dust":
+	if kind in ["dust","fire"]:
 		var dust = ShaderMaterial.new()
-		dust.shader = preload("res://smoke.gdshader")
+		dust.shader = preload("res://smoke.gdshader") if kind=="dust" else preload("res://fire.gdshader")
 		dust.set_shader_parameter("grain",grain)
 		m.material = dust
-	if kind in ["tower","brick","stone","glass","ground","water"]: _finish_surface(m,kind)
+	if kind in ["tower","brick","stone","glass","ground","water","sward","zinc","bark"]: _finish_surface(m,kind)
 	return m
 
 func piece(kind: String, p: Vector3, size: Vector3, color: String, rot = Vector3.ZERO) -> int:
@@ -84,7 +84,7 @@ func bake(shadows = true):
 			multi.set_instance_color(i, parts[kind][i][1])
 		var draw = MultiMeshInstance3D.new()
 		draw.multimesh = multi
-		if not shadows or kind.ends_with("+") or kind in ["ground","water"]:
+		if not shadows or kind.ends_with("+") or kind in ["ground","sward","water"]:
 			draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(draw)
 		batches[kind] = multi
@@ -102,7 +102,9 @@ func _finish_surface(m: Mesh, kind: String):
 	var shader = ShaderMaterial.new()
 	shader.shader = preload("res://surface.gdshader")
 	shader.set_shader_parameter("grain",grain)
-	if kind in ["tower","brick","glass","ground","water"]:
+	var id = {"ground":"paving","sward":"sward","zinc":"zinc","bark":"bark"}.get(kind,"masonry")
+	shader.set_shader_parameter("relief",preload("res://relief.gd").tile(id))
+	if kind in ["tower","brick","glass","ground","water","sward","zinc","bark"]:
 		shader.set_shader_parameter(kind,true)
 	m.material = shader
 

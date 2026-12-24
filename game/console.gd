@@ -15,6 +15,7 @@ var held := {}
 var buttons := {}
 var contacts := {}
 var stick = Vector2.ZERO
+var touch_origin := Vector2.ZERO
 var joy_id := -99
 var orbit_id := -99
 var look_id := -99
@@ -68,18 +69,27 @@ func _gesture(id: int,p: Vector2, down: bool):
 			return
 	if game.phase==game.Phase.FLIGHT and (w-p.x if game.left_hand else p.x)<w*.51 and p.y>h*.25 and joy_id == -99:
 		joy_id = id
+		touch_origin=p
 		stick = p.clamp(Vector2(left+76,h*.32),Vector2(right-76,h-85))
-		game.aim = ((p-stick)/88).limit_length()
-	elif game.phase==game.Phase.DECK:
+		game.aim = Vector2.ZERO
+	elif game.phase==game.Phase.DECK or (game.phase==game.Phase.IMPACT and not game.replay):
 		orbit_id = id
 	elif game.phase==game.Phase.FLIGHT and look_id==-99:
 		look_id = id
 
 func _drag(id: int,p: Vector2,relative: Vector2):
-	if id==joy_id: game.aim = ((p-stick)/88).limit_length()
+	if id==joy_id:
+		# Let the base follow a long swipe so a short reverse movement releases the turn.
+		touch_origin = p-(p-touch_origin).limit_length(94)
+		stick=touch_origin.clamp(Vector2(left+76,h*.32),Vector2(right-76,h-85))
+		game.aim = ((p-touch_origin)/94).limit_length()
 	if id==look_id:
 		game.look_goal = (game.look_goal-relative*.0055).clamp(Vector2(-2.2,-.54),Vector2(2.2,.65))
-	if id==orbit_id:
+	if id==orbit_id and game.phase==game.Phase.IMPACT:
+		game.inspected=true
+		game.inspect.x-=relative.x*.008
+		game.inspect.y=clampf(game.inspect.y+relative.y*.004,-.68,1.1)
+	elif id==orbit_id:
 		game.orbit += relative.x*.009
 		game.elevation = clampf(game.elevation+relative.y*.005,-.14,.55)
 
@@ -190,7 +200,7 @@ func _deck():
 		draw_line(Vector2(w*side+sign_x*42,90),Vector2(w*side+sign_x*38,110),AQUA,3,true)
 	polygon([[margin+4,58],[margin+23,20],[margin+43,58],[margin+23,47]],ORANGE)
 	txt(Vector2(margin+60,56),"IMPACT",36,PAPER,true)
-	txt(Vector2(margin+223,53),"С Е В Е Р   /   03",16,MUTED,true)
+	txt(Vector2(margin+223,53),"С Е В Е Р   /   04",16,MUTED,true)
 	btn("time",Rect2(w-margin-374,10,153,64),TIMES[game.lighting.style],false,22)
 	btn("setup",Rect2(w-margin-207,10,207,64),"Настройки",false,22)
 	panel(Rect2(margin+30,128,321,135),Color("0e171cec"),Color("838a8550"),9)
@@ -261,8 +271,8 @@ func _flight():
 func _results():
 	var y = h-136
 	panel(Rect2(left,y,right-left,112),Color("0d1925f5"),EDGE,16)
-	txt(Vector2(left+26,y+44),"ПРОЛЁТ   %d м"%game.distance,21,AQUA,true)
-	txt(Vector2(left+26,y+84),"Секций разрушено   %d"%game.last_break,25,PAPER,true)
+	txt(Vector2(left+26,y+44),game.district.last_event.to_upper()+"    /    %d м"%game.distance,21,AQUA,true)
+	txt(Vector2(left+26,y+84),"Проведи для осмотра",22,PAPER,true)
 	btn("replay",Rect2(right-633,y+16,182,80),"Повтор")
 	btn("deck",Rect2(right-437,y+16,182,80),"В кабину")
 	btn("launch",Rect2(right-241,y+16,224,80),"Ещё полёт",true)

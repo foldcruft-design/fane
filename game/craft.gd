@@ -21,12 +21,9 @@ func build(id: int):
 		3: _delta()
 	var shell = MeshInstance3D.new()
 	shell.mesh = skin.commit()
-	var mat = StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = .61
-	mat.metallic = .13
+	var mat = ShaderMaterial.new()
+	mat.shader = preload("res://finish.gdshader")
+	mat.set_shader_parameter("brushed",preload("res://relief.gd").tile("zinc"))
 	shell.material_override = mat
 	add_child(shell)
 	bake()

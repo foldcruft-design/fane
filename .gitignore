@@ -14,3 +14,4 @@ ios/
 !.env.example
 .godot/
 *.keystore
+game/materials/

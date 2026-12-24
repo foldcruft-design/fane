@@ -314,6 +314,9 @@ func _debris(p: Vector3,side: Vector3):
 
 func _ground_hit(p: Vector3):
 	var at = Vector3(p.x,0,p.z)
+	if site==4 and p.y>1.:
+		last_event="Склон"
+		return
 	var solid = false
 	for k in ["ground","sward"]:
 		for item in landscape.parts.get(k,[]):

@@ -3,9 +3,28 @@ const Craft = preload("res://craft.gd")
 const District = preload("res://places.gd")
 const Burst = preload("res://burst.gd")
 const Console = preload("res://console.gd")
-enum Phase { DECK, FLIGHT, IMPACT, PAUSED, SETUP }
+enum Phase { DECK, FLIGHT, IMPACT, PAUSED, SETUP, ATLAS, TOUR, LAB }
 const START = Vector3(0,12,215)
 var phase := Phase.DECK
+var sound=preload("res://soundscape.gd").new()
+var town
+var detail
+var lab
+var quality=2
+var resume=Phase.DECK
+var stats=false
+var frame_stats=""
+var measured=.0
+var frames=0
+var tourist=Vector3.ZERO
+var gaze=Vector2.ZERO
+var vision=Vector2.ZERO
+var horizon=0
+var fade=.0
+var auto_day=false
+var last_lamps=-1.
+var last_atlas=-1
+var sky_frame=.0
 var lighting = preload("res://showroom.gd").new()
 var camera = Camera3D.new()
 var plane: Craft
@@ -23,7 +42,7 @@ var roll := 0.0
 var speed := 0.0
 var distance := 0.0
 var model := 0
-var site := 0
+var site := 1
 var view := 0
 var aim := Vector2.ZERO
 var fast := false
@@ -58,6 +77,8 @@ func _ready():
 	add_child(lighting)
 	lighting.build()
 	add_child(camera)
+	add_child(sound)
+	sound.init(self)
 	add_child(wake)
 	add_child(deck_platform)
 	_make_display()
@@ -82,10 +103,12 @@ func _ready():
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if not testing:
 		_load_options()
+	else: site=0
 	apply_quality()
 	load_site(site)
 	select(model)
 	deck()
+	if not testing: atlas()
 	if testing:
 		await get_tree().process_frame
 		await preload("res://flight_test.gd").new().run(self,"--snapshot" in OS.get_cmdline_user_args())
@@ -109,7 +132,13 @@ func _load_options():
 	var config = ConfigFile.new()
 	if config.load("user://hangar.cfg") != OK: return
 	model = clampi(config.get_value("game","craft",0),0,3)
-	site = clampi(config.get_value("game","site",0),0,2)
+	site = clampi(config.get_value("game","site",1),0,5)
+	quality=clampi(config.get_value("game","detail",2),0,3)
+	stats=config.get_value("game","stats",false)
+	lighting.mode=clampi(config.get_value("game","weather",0),0,2)
+	lighting.cycle=config.get_value("game","cycle",false)
+	sound.volumes=config.get_value("game","volume",sound.volumes)
+	sound.set_mix()
 	sensitivity = clampi(config.get_value("game","sense",1),0,2)
 	view = clampi(config.get_value("game","view",0),0,2)
 	high = config.get_value("game","high",true)
@@ -117,31 +146,122 @@ func _load_options():
 	left_hand = config.get_value("game","left",false)
 	shake = config.get_value("game","shake",true)
 	assist = config.get_value("game","assist",true)
-	lighting.arrange(clampi(config.get_value("game","light",0),0,2))
+	lighting.arrange(clampi(config.get_value("game","light",0),0,3),true)
 
 func save_options():
 	if testing: return
 	var config = ConfigFile.new()
-	for item in [["assist",assist],["left",left_hand],["shake",shake],["craft",model],["site",site],["sense",sensitivity],["view",view],["high",high],["invert",invert],["light",lighting.style]]:
+	for item in [["volume",sound.volumes],["stats",stats],["detail",quality],["weather",lighting.mode],["cycle",lighting.cycle],["assist",assist],["left",left_hand],["shake",shake],["craft",model],["site",site],["sense",sensitivity],["view",view],["high",high],["invert",invert],["light",lighting.style]]:
 		config.set_value("game",item[0],item[1])
 	config.save("user://hangar.cfg")
 
 func apply_quality():
-	lighting.sun.shadow_enabled = high
-	get_viewport().msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
-	get_viewport().scaling_3d_scale = 1.0 if high else .72
+	high=quality>=2
+	lighting.detail=quality
+	lighting.sun.shadow_enabled=quality>0
+	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
+	get_viewport().scaling_3d_scale=[.65,.81,.94,1.][quality]
+	if detail: detail.detail=quality
+	if town: town.quality=quality
+	lighting.sun.directional_shadow_max_distance=[50,94,168,230][quality]
 
 func load_site(id: int):
-	if district: district.free()
+	sound.clear_street()
+	for node in [town,detail,district]:
+		if is_instance_valid(node): node.free()
 	site = id
 	district = District.new()
 	add_child(district)
 	district.build(site)
-	set_light(lighting.style)
+	detail=preload("res://scenery.gd").new()
+	add_child(detail)
+	detail.build(self)
+	town=preload("res://town.gd").new()
+	add_child(town)
+	town.build(self)
+	town.visible=phase in [Phase.ATLAS,Phase.TOUR]
+	last_lamps=-1.
+	district.set_lamps(lighting.lamps)
+	apply_quality()
+	fade=.27
 
 func set_light(id: int):
-	lighting.arrange(id)
-	district.set_lamps([.03,.47,1.][id])
+	lighting.arrange(id,testing)
+	district.set_lamps(lighting.lamps)
+
+func _clear_mode():
+	wake.clear()
+	ui.release_all()
+	plane.hide()
+	shadow.hide()
+	deck_platform.hide()
+	replay=false
+	if burst: burst.free()
+	if lab:
+		lab.free()
+		lab=null
+	sound.clear_street()
+	town.hide()
+	apply_quality()
+	fade=.22
+
+func atlas():
+	_clear_mode()
+	phase=Phase.ATLAS
+	town.show()
+	elapsed=0.
+	_panorama()
+	ui.queue_redraw()
+
+func _panorama():
+	var corners=[Vector3(-37,33,258),Vector3(-6,43,219),Vector3(-12,26,256),Vector3(2,46,224),Vector3(8,63,311),Vector3(199,46,235)]
+	var targets=[Vector3(57,6,59),Vector3(64,26,-51),Vector3(27,8,120),Vector3(-131,17,13),Vector3(185,38,21),Vector3(115,13,13)]
+	camera.position=corners[site]+Vector3(sin(elapsed*.12)*4.,cos(elapsed*.1),0.)
+	camera.look_at(targets[site])
+	camera.fov=55.
+
+func tour():
+	elapsed=0.
+	_clear_mode()
+	phase=Phase.TOUR
+	town.show()
+	tourist=town.junction+Vector3(-town.walk_width+1.,2.74,22)
+	gaze=Vector2(-.34,-.075)
+	vision=gaze
+	horizon=0
+	_explore(0.)
+	ui.queue_redraw()
+
+func _explore(dt):
+	vision=vision.lerp(gaze,1.-exp(-dt*13.))
+	var keys=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
+	var axis=(keys+aim).limit_length()
+	var move=Vector3(axis.x,0,axis.y).rotated(Vector3.UP,vision.x)
+	var dest=tourist+move*dt*[7.,23.,49.][horizon]
+	dest.x=clampf(dest.x,-473,473)
+	dest.z=clampf(dest.z,-455,455)
+	var surface=district.hill_height(dest.x,dest.z) if site==4 else .0
+	dest.y=lerpf(tourist.y,surface+[2.74,20.,94.][horizon],1.-exp(-dt*4.))
+	if district.sweep(tourist,dest)==Vector3.INF: tourist=dest
+	elif dest.y>tourist.y: tourist.y=dest.y
+	camera.position=tourist
+	camera.rotation=Vector3(vision.y,vision.x,0.)
+	camera.fov=67.
+
+func workshop():
+	_clear_mode()
+	phase=Phase.LAB
+	lab=preload("res://workshop.gd").new()
+	add_child(lab)
+	lab.build(self)
+	ui.queue_redraw()
+
+func pause_menu():
+	resume=phase
+	phase=Phase.PAUSED if resume in [Phase.TOUR,Phase.FLIGHT,Phase.LAB] else Phase.SETUP
+	if lab: lab.process_mode=Node.PROCESS_MODE_DISABLED
+	ui.release_all()
+	ui.queue_redraw()
 
 func select(id: int):
 	if plane: plane.free()
@@ -178,7 +298,7 @@ func _deck_pose():
 	shadow.visible = false
 
 func deck():
-	wake.clear()
+	_clear_mode()
 	phase = Phase.DECK
 	if burst: burst.free()
 	deck_platform.show()
@@ -200,7 +320,7 @@ func launch():
 	input_axis = Vector2.ZERO
 	look_offset = Vector2.ZERO
 	deck_platform.hide()
-	lighting.sun.directional_shadow_max_distance = 195.
+	apply_quality()
 	ui.release_all()
 	if burst: burst.free()
 	camera.fov = 64
@@ -302,6 +422,7 @@ func crash(point: Vector3):
 	burst = Burst.new()
 	add_child(burst)
 	burst.start(point)
+	sound.cue("fall",point)
 	_impact_camera()
 
 func _impact_camera():
@@ -329,21 +450,22 @@ func toggle_pause():
 		plane.hide()
 		shadow.hide()
 		_impact_camera()
-	elif phase==Phase.FLIGHT: phase = Phase.PAUSED
-	elif phase==Phase.PAUSED:
-		phase = Phase.FLIGHT
-		input_axis = Vector2.ZERO
-	elif phase==Phase.SETUP: phase = Phase.DECK
+	elif phase in [Phase.FLIGHT,Phase.TOUR,Phase.LAB]: pause_menu()
+	elif phase in [Phase.PAUSED,Phase.SETUP]:
+		phase=resume
+		if lab: lab.process_mode=Node.PROCESS_MODE_INHERIT
+		input_axis=Vector2.ZERO
 	elif phase==Phase.IMPACT: deck()
+	elif phase==Phase.DECK: atlas()
 	ui.release_all()
 	ui.queue_redraw()
 
 func _notification(what):
 	if not is_node_ready(): return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if phase==Phase.DECK: get_tree().quit()
+		if phase==Phase.ATLAS: get_tree().quit()
 		else: toggle_pause()
-	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and phase==Phase.FLIGHT:
+	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and phase in [Phase.TOUR,Phase.FLIGHT,Phase.LAB]:
 		toggle_pause()
 
 func _unhandled_key_input(ev):
@@ -363,10 +485,28 @@ func _unhandled_key_input(ev):
 
 func _process(delta):
 	if testing: return
+	measured+=delta
+	frames+=1
+	if measured>.56:
+		frame_stats="%.1f мс  ·  %d FPS  ·  %d МБ"%[measured*1000/frames,frames/measured,Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.]
+		measured=0.
+		frames=0
 	step(minf(delta,.08))
 
 func step(dt: float):
-	if phase in [Phase.PAUSED,Phase.SETUP]: return
+	var paused=phase in [Phase.PAUSED,Phase.SETUP]
+	if not testing: sound.update(dt,paused)
+	if paused: return
+	fade=maxf(.0,fade-dt)
+	sky_frame+=dt
+	if sky_frame>=.045:
+		lighting.update(sky_frame,camera.position)
+		if absf(lighting.lamps-last_lamps)>.009:
+			last_lamps=lighting.lamps
+			district.set_lamps(last_lamps)
+		sky_frame=.0
+	detail.refresh(dt)
+	if town.visible: town.update(dt)
 	if phase==Phase.FLIGHT:
 		slow = ui.held.has("slow") or Input.is_key_pressed(KEY_F)
 		fast = ui.held.has("boost") or Input.is_key_pressed(KEY_SHIFT)
@@ -375,7 +515,13 @@ func step(dt: float):
 	elapsed += dt
 	district.tick(dt)
 	if burst: burst.update_burst(dt)
-	if phase==Phase.DECK:
+	if phase==Phase.ATLAS:
+		_panorama()
+	elif phase==Phase.LAB:
+		lab.update(dt)
+	elif phase==Phase.TOUR:
+		_explore(dt)
+	elif phase==Phase.DECK:
 		_deck_pose()
 	elif phase==Phase.FLIGHT:
 		var keys = Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))

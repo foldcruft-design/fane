@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform float rain_wet;
 render_mode diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform sampler2D relief : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -108,6 +109,13 @@ void fragment(){
 		}
 	} else {
 		shade*= .82+.18*smoothstep(-.5,-.34,local.y);
+	}
+	if(!water){
+		float wet=rain_wet*(ground?smoothstep(.29,.63,large):.31);
+		ROUGHNESS=clamp(ROUGHNESS+.23*relief_value-wet*.56,.08,1.);
+		albedo*=1.-wet*.32;
+		if(ground)albedo+=vec3(.14,.19,.23)*wet*pow(1.-max(.0,dot(NORMAL,VIEW)),3.);
+		AO=clamp(.82+.17*gr+relief_value*.19,.45,1.);
 	}
 	ALBEDO=albedo*shade;
 }

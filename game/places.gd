@@ -1,6 +1,6 @@
 extends "res://district.gd"
 ## Separate street, airfield and farmland layouts. No real locations or navigation data.
-const LOCATIONS = ["Аэродром","Город","Деревня"]
+const LOCATIONS = ["Аэродром","Город","Пригород","Промзона","Горы","Порт"]
 const WALL = ["a6a8a2","c0b9a2","777d82","b1886c","828f94"]
 const SHINGLE = ["763932","454e51","60443c","667271","80382e"]
 const BARK = "554636"
@@ -19,6 +19,10 @@ func build(id: int):
 		0: _airbase()
 		1: _avenues()
 		2: _meadow()
+		3: _works()
+		4: _valley()
+		5: _port()
+	_city_detail()
 	_finish()
 	bake()
 	landscape.bake()
@@ -38,6 +42,7 @@ func _cell(p: Vector3):
 
 func sweep(a: Vector3,b: Vector3) -> Vector3:
 	var nearest := Vector3.INF
+	if site==4 and b.y<hill_height(b.x,b.z)+.6: return b
 	var d := INF
 	var lo = _cell(a.min(b))
 	var hi = _cell(a.max(b))
@@ -60,7 +65,7 @@ func ground(x: float,z: float,width: float,length: float,tint: String,level = .0
 func _trees(x: float,z: float,r: float=1.0,pine=false):
 	var p = Vector3(x,0,z)
 	var g = landscape
-	g.box(p+Vector3.UP*2.7*r,Vector3(.53,5.4,.53)*r,BARK)
+	g.piece("bark",p+Vector3.UP*2.7*r,Vector3(.53,5.4,.53)*r,BARK)
 	if pine:
 		for j in 3:
 			g.piece("pine",p+Vector3.UP*(4+j*2.35)*r,Vector3(5.5-j,6.45,5.5-j)*r,["263f34","354f3e","476145"][j])
@@ -78,7 +83,7 @@ func _post(x: float,z: float,s: int):
 	g.box(p+Vector3.UP*3.4,Vector3(.21,6.8,.21),"484e4c")
 	g.beam(p+Vector3.UP*6.8,p+Vector3(s*1.8,7.4,0),.17,"484e4c")
 	g.box(p+Vector3(s*2.2,7.4,0),Vector3(1.6,.24,.68),DARK)
-	g.piece("box+",p+Vector3(s*2.2,7.23,0),Vector3(1.4,.16,.53),"ffda96")
+	g.piece("lamp",p+Vector3(s*2.2,7.23,0),Vector3(1.4,.16,.53),"ffda96")
 
 func _airbase():
 	ground(0,-28,850,1020,"6c7450")
@@ -186,7 +191,7 @@ func _avenues():
 			var x = i*100 + 50
 			var z = j*100 + 50
 			ground(x,z,68,76,"8d8c88",.12)
-			var park = (i*3+j)%7==0
+			var park = (i*3+j)%7==0 or (i==-1 and j==1)
 			if park:
 				ground(x,z,67,75,"53734a",.28)
 				for k in 12:
@@ -445,3 +450,237 @@ func _windmill(x,z):
 		beam(hub,hub+d*13,.51,"49362a")
 		box(hub+d*8.15+n*1.1,Vector3(2.19,9.42,.23),"d7bb93",Vector3(0,0,a))
 		for t in range(4,14,2): beam(hub+d*t,hub+d*t+n*2.24,.25,"694939")
+
+# A loop in map coordinates. The bus and pedestrian routes share this plan.
+func avenue():
+	match site:
+		0: return Rect2(144,94,110,114)
+		1: return Rect2(0,100,100,100)
+		2: return Rect2(0,94,51,273)
+		_: return Rect2(0,20,96,200)
+
+func _city_detail():
+	var g=landscape
+	var rect=avenue()
+	if site>=3:
+		for x in [-96,0,96]:
+			ground(x,0,15,916,"3b4147",.16)
+			for s in [-1,1]:
+				ground(x+s*9.1,0,3.2,916,"a79e8d",.27)
+				g.box(Vector3(x+7.63*s,.32,0),Vector3(.32,.27,916),"b6b1a3")
+				for z in range(-426,455,42):
+					_post(x+10*s,z,-s)
+			for z in range(-450,455,13):
+				g.box(Vector3(x,.214,z),Vector3(.16,.05,7.1),"e1d4b8")
+		for z in [-380,-180,20,220,420]:
+			ground(0,z,225,15,"393f45",.34)
+			for x in range(-109,109,13):
+				g.box(Vector3(x,.38,z),Vector3(5.5,.05,.2),"e4daba")
+	if site==1:
+		for k in [-1,1]:
+			for j in range(-4,4):
+				g.box(Vector3(k*12.25,.21,50+j*100),Vector3(.57,.26,79),"bcae95")
+		# A two-storey shopping gallery and a covered entrance facing the park.
+		_block(-29,151,18,44,2,true)
+		for i in range(6):
+			_car(-78,130+i*7,"8e4a37" if i%2 else "c4c9c4")
+			g.box(Vector3(-78,.38,126+i*7),Vector3(9,.1,.18),BONE)
+	if site==2:
+		ground(0,367,111,9,"726454",.32)
+		ground(51,229,9,290,"635b50",.33)
+		for i in 4:
+			_cottage(-155+i*32,479,false)
+		_ribbon([Vector3(-2,.35,418),Vector3(-48,.34,448),Vector3(-82,.36,457),Vector3(-157,.35,452),Vector3(-230,.36,480),Vector3(-300,.34,483)],7,false)
+	# The bus stop, shop, curb and crosswalk are on the same stretch of road.
+	var w = 14. if site==1 else (7.4 if site==2 else 9.)
+	var center = Vector3(rect.position.x,0,rect.position.y+46.)
+	for s in [-1,1]:
+		var path = center+Vector3(s*w,0,0)
+		ground(path.x,path.z,3.91,60,"a19b8f",.395)
+		g.box(path+Vector3(-s*1.84,.46,0),Vector3(.19,.23,60),BONE)
+		var stop=path+Vector3(s*1.39,0,s*14)
+		g.box(stop+Vector3.UP*3.89,Vector3(3.32,.18,8.8),"263533")
+		for j in [-1,1]:
+			g.box(stop+Vector3(.91*s,2.14,j*4),Vector3(.18,3.51,.21),STEEL)
+		g.piece("glass",stop+Vector3(s,2.,0),Vector3(.11,2.56,7.9),"456074")
+		g.box(stop+Vector3.UP*.98,Vector3(.75,.26,5.3),"af6839")
+		g.piece("lamp",stop+Vector3(-1.61*s,3.76,0),Vector3(.17,.37,8.65),"fbac42")
+		_post(path.x,center.z-s*6,-s)
+	for i in range(-floori(w)+2,floori(w)-1):
+		g.box(center+Vector3(i,.405,0),Vector3(.54,.07,4.2),"ede5cd")
+	if site!=1 and site!=0:
+		_shop(center+Vector3(-17.2,0,0))
+	# Narrow-band contact shadows under trees and shrub clusters.
+	for p in g.parts.get("bark",[]):
+		var a=p[0].origin
+		g.piece("shade",Vector3(a.x,.245,a.z),Vector3(6.8,.02,6.8),"191d1c")
+
+func _shop(p):
+	_start(p+Vector3.UP*2.95,Vector3(10.8,5.9,15))
+	piece("brick",p+Vector3.UP*2.95,Vector3(10.8,5.9,15),"a46d47")
+	piece("zinc",p+Vector3.UP*6.,Vector3(11.5,.49,15.4),"43525c")
+	for i in 9:
+		box(p+Vector3(6,4.2,(i-4)*1.58),Vector3(2.2,.24,1.58),BONE if i%2 else "da6935",Vector3(0,0,-.27))
+	box(p+Vector3(5.5,2,0),Vector3(.31,4,3),DARK)
+	_sign(p+Vector3(5.53,5.31,0),"МАРКЕТ",PI*.5)
+
+func _sign(p,t,a):
+	var label=Label3D.new()
+	label.text=t
+	label.font_size=56
+	label.pixel_size=.024
+	label.outline_size=9
+	label.outline_modulate=Color("203340")
+	label.position=p
+	label.rotation.y=a
+	label.visibility_range_end=128
+	landscape.add_child(label)
+
+func _ribbon(path,width,bridge):
+	var g=landscape
+	for i in range(1,path.size()):
+		var a=path[i-1]
+		var b=path[i]
+		var center=(a+b)*.5
+		var d=(b-a).normalized()
+		var right=d.cross(Vector3.UP).normalized()
+		var rot=Basis.looking_at(d,Vector3.UP).get_euler()
+		g.piece("ground",center-Vector3.UP*.33,Vector3(width,.62,a.distance_to(b)+1.),"585658",rot)
+		g.beam(a+Vector3.UP*.05,b+Vector3.UP*.05,.13,"e6c689")
+		for s in [-1,1]:
+			var rail=right*(width*.5-.21)*s
+			g.beam(a+rail+Vector3.UP*.82,b+rail+Vector3.UP*.82,.26,"b6bcb8")
+			g.box(a+rail+Vector3.UP*.38,Vector3(.32,1,.31),STEEL)
+		if bridge and i%3==1:
+			g.piece("stone",center-Vector3.UP*15.6,Vector3(2.7,31,2.7),"888a81")
+
+func _works():
+	ground(0,0,1020,1020,"766f5c")
+	for i in range(-2,3):
+		var z=119+i*200
+		for s in [-1,1]:
+			_hangar(51*s,z,i+4,"c39246")
+			_yard(279*s,z-63)
+			_station(186*s,z+55)
+			for j in 3:
+				var p=Vector3(s*(161+24*j),0,z-21)
+				var height=42+(j%2)*19
+				_start(p+Vector3.UP*height*.5,Vector3(12,height,12))
+				piece("tube",p+Vector3.UP*height*.5,Vector3(10,height,10),"985141")
+				for f in 4: piece("tube",p+Vector3.UP*(height-f*7-3),Vector3(10.17,3.36,10.17),"d1cabe")
+				piece("ring",p+Vector3.UP*height,Vector3(11.8,4,11.8),DARK)
+				piece("lamp",p+Vector3(4.7,height+1,0),Vector3.ONE,"ff522a")
+			for j in range(-45,52,6):
+				landscape.box(Vector3(s*131,.31,z+j),Vector3(6,.41,1.2),"59483d")
+		for x in [-1.5,1.5]:
+			for s in [-1,1]: landscape.box(Vector3(s*131+x,.63,z),Vector3(.24,.32,200),STEEL)
+		for j in 4:
+			var q=Vector3(131,2.55,z+j*17)
+			landscape.box(q,Vector3(4.6,3.5,15.6),["854039","426057","a68d43","43566d"][j])
+			for k in [-5,5]: landscape.box(q+Vector3(0,-1.79,k),Vector3(4.2,1.5,2.3),DARK)
+	_hangar(0,-235,7,"cc6c38")
+	for s in [-1,1]:
+		for j in range(-385,415,26):
+			landscape.piece("tube",Vector3(s*231,9,j),Vector3(1.5,26,1.5),"9c8359",Vector3(PI/2,0,0))
+			landscape.box(Vector3(s*231,4.2,j),Vector3(1.21,8.4,1.21),STEEL)
+
+func _port():
+	var g=landscape
+	ground(-156,0,594,1010,"8c8878")
+	for j in range(-4,5):
+		var z=j*100+59
+		_block(-51,z,46,38,rng.randi_range(4,12),false)
+		_block(-161,z+22,57,44,rng.randi_range(4,9),true)
+		if j%2==0:
+			_block(48,z,49,43,4,true)
+		else:
+			_yard(48,z)
+		for t in range(6): _trees(118,z+t*14,.84)
+		ground(128,z,14,101,"bcaa93",.24)
+		g.box(Vector3(140,.81,z),Vector3(.41,1.61,101),"636464")
+		if j%2:
+			ground(204,z,132,28,"888780",.47)
+			_crane(Vector3(177,0,z))
+			_ship(Vector3(228,-.2,z+29))
+		else:
+			for i in 4: g.box(Vector3(154,.28,z+i*11),Vector3(29,.68,4.7),"836b4f")
+	_hangar(0,-290,4,"388694")
+	_ship(Vector3(346,0,53))
+
+func _ship(p):
+	var g=landscape
+	for j in 6:
+		g.box(p+Vector3(j*5-10,2.1,0),Vector3(63-j*6,6,18-j*1.39),"2b3943")
+	g.box(p+Vector3.UP*5.18,Vector3(63,.37,17),"9c6945")
+	g.box(p+Vector3(-21,10,0),Vector3(12,10,15),BONE)
+	g.box(p+Vector3(-21,13,0),Vector3(13,2.5,16),GLASS)
+	g.box(p+Vector3(-19,19,0),Vector3(.43,10,.43),STEEL)
+	for j in 4:
+		for k in 3:
+			g.box(p+Vector3(-9+j*11,7.51,k*5-5),Vector3(10.46,4.4,4.78),["4e747b","9a4534","d5a044","5f6548"][(j+k)%4])
+
+func _crane(p):
+	_start(p+Vector3(4,22,0),Vector3(15,44,14))
+	for s in [-1,1]:
+		for t in [-1,1]: beam(p+Vector3(s*7,0,t*6),p+Vector3(s*2.2,37,t*2),1.32,"da8141")
+		beam(p+Vector3(-17,35,0),p+Vector3(0,51,s*2),.31,DARK)
+		beam(p+Vector3(0,51,s*2),p+Vector3(44,35,0),.26,DARK)
+	box(p+Vector3(15,35,0),Vector3(69,2.7,4.8),"e6a143")
+	box(p+Vector3(0,43,0),Vector3(2.8,17,2.8),"b46544")
+	box(p+Vector3(4,32,0),Vector3(6,5,6),GLASS)
+	box(p+Vector3(-16,36,0),Vector3(8,6,7),STEEL)
+	beam(p+Vector3(36,34,0),p+Vector3(36,17,0),.26,DARK)
+	box(p+Vector3(36,17,0),Vector3(3,.88,2),"efb341")
+
+func hill_height(x,z):
+	var r=maxf(absf(x)-114.,0.)
+	return smoothstep(0,165,r)*(65.+34.*sin(z*.019+x*.011)+26.*sin(x*.046+z*.011))+r*.16
+
+func _valley():
+	ground(0,0,1310,1320,"596840")
+	var tool=SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s in [-1,1]:
+		for i in range(57):
+			var x=(114.+i*10)*s
+			for j in range(-65,65):
+				var z=j*10.
+				for a in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
+					var u=x+a.x*10*s
+					var v=z+a.y*10
+					var h=hill_height(u,v)
+					var n=Vector3(hill_height(u-1,v)-hill_height(u+1,v),2.,hill_height(u,v-1)-hill_height(u,v+1)).normalized()
+					var c=Color("506140").lerp(Color("706d64"),clampf((.91-n.y)*3.+h*.003,0.,1.))
+					tool.set_color(c.lerp(Color("d3d8cf"),smoothstep(132,184,h)))
+					tool.set_normal(n)
+					tool.add_vertex(Vector3(u,h,v))
+		var road=[]
+		for j in range(-50,51):
+			var z=j*10.
+			var x=(190+sin(z*.023)*49.)*s
+			road.append(Vector3(x,hill_height(x,z)+3.4,z))
+		_ribbon(road,11,true)
+		for j in 410:
+			var z=rng.randf_range(-486,490)
+			var x=rng.randf_range(122,442)*s
+			if absf(x-road[clampi(roundi(z/10.)+50,0,100)].x)<10: continue
+			var p=Vector3(x,hill_height(x,z)-1,z)
+			var r=rng.randf_range(.8,1.84)
+			if j%4==0:
+				landscape.piece("rock",p,Vector3(11,22,14)*r,"767369",Vector3(.13,z,.23))
+			else:
+				landscape.box(p+Vector3.UP*3,Vector3(.7,8,.65),BARK)
+				for k in 3: landscape.piece("pine",p+Vector3.UP*(4.+k*2.4)*r,Vector3(6.-k,7,6.-k)*r,["233f35","375645","52694c"][k])
+		for j in range(-4,5):
+			_cottage(55*s,63+j*100,j%3==0)
+			for k in 12: _trees(s*rng.randf_range(26,78),j*100+93+k,.95,true)
+	var mountain=MeshInstance3D.new()
+	mountain.mesh=tool.commit()
+	var mat=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.vertex_color_is_srgb=true
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mat.roughness=1.
+	mountain.material_override=mat
+	add_child(mountain)
+	_cottage(0,-216,true)

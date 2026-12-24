@@ -9,7 +9,16 @@ const AQUA = Color("ffba50")
 const ORANGE = Color("ffc052")
 const SUN = Color("ffc772")
 const NAMES = preload("res://craft.gd").NAMES
-const TIMES = ["День","Закат","Ночь"]
+const TIMES = ["День","Закат","Ночь","Утро"]
+const CLIMATE=["Ясно","Облачно","Дождь"]
+const SETTINGS=["Низкая","Средняя","Высокая","Ультра"]
+const TAGS=["Аэродром","Город","Пригород","Промзона","Горы","Порт"]
+const NAMES_MAP=["Взлётная полоса","Новый Север","Берёзовый лог","Литейная","Высокий перевал","Мыс Сосновый"]
+const INFORMATION=["Арочные ангары  /  Диспетчерская","Деловой центр  /  Речной парк","Сады  /  Ветряные мельницы","Железная дорога  /  Цеха","Серпантин  /  Сосновая долина","Контейнерный порт  /  Набережная"]
+var page=0
+var press=Vector2.ZERO
+var moved=.0
+var reset_until=0
 var game
 var held := {}
 var buttons := {}
@@ -49,7 +58,11 @@ func _gesture(id: int,p: Vector2, down: bool):
 		if id==joy_id:
 			joy_id = -99
 			game.aim = Vector2.ZERO
-		if id==orbit_id: orbit_id = -99
+		if id==orbit_id:
+			if game.phase==game.Phase.LAB and moved<9: game.lab.pick(p)
+			if game.phase==game.Phase.ATLAS and absf(p.x-press.x)>88:
+				_action("region"+str(posmod(game.site+int(signf(press.x-p.x)),6)))
+			orbit_id=-99
 		if id==look_id:
 			look_id = -99
 			game.look_goal = Vector2.ZERO
@@ -67,14 +80,18 @@ func _gesture(id: int,p: Vector2, down: bool):
 			held[k]=id
 			queue_redraw()
 			return
-	if game.phase==game.Phase.FLIGHT and (w-p.x if game.left_hand else p.x)<w*.51 and p.y>h*.25 and joy_id == -99:
+	if game.phase in [game.Phase.FLIGHT,game.Phase.TOUR] and (w-p.x if game.left_hand else p.x)<w*.51 and p.y>h*.25 and joy_id == -99:
 		joy_id = id
 		touch_origin=p
 		stick = p.clamp(Vector2(left+76,h*.32),Vector2(right-76,h-85))
 		game.aim = Vector2.ZERO
+	elif game.phase in [game.Phase.LAB,game.Phase.ATLAS] and orbit_id==-99:
+		orbit_id=id
+		press=p
+		moved=0.
 	elif game.phase==game.Phase.DECK or (game.phase==game.Phase.IMPACT and not game.replay):
 		orbit_id = id
-	elif game.phase==game.Phase.FLIGHT and look_id==-99:
+	elif game.phase in [game.Phase.FLIGHT,game.Phase.TOUR] and look_id==-99:
 		look_id = id
 
 func _drag(id: int,p: Vector2,relative: Vector2):
@@ -83,9 +100,17 @@ func _drag(id: int,p: Vector2,relative: Vector2):
 		touch_origin = p-(p-touch_origin).limit_length(94)
 		stick=touch_origin.clamp(Vector2(left+76,h*.32),Vector2(right-76,h-85))
 		game.aim = ((p-touch_origin)/94).limit_length()
-	if id==look_id:
+	if id==look_id and game.phase==game.Phase.TOUR:
+		game.gaze-=relative*[.0021,.0034,.005][game.sensitivity]
+		game.gaze.y=clampf(game.gaze.y,-1.35,1.22)
+	elif id==look_id:
 		game.look_goal = (game.look_goal-relative*.0055).clamp(Vector2(-2.2,-.54),Vector2(2.2,.65))
-	if id==orbit_id and game.phase==game.Phase.IMPACT:
+	if id==orbit_id and game.phase in [game.Phase.ATLAS,game.Phase.LAB]:
+		moved+=relative.length()
+		if game.phase==game.Phase.LAB:
+			game.lab.angle-=relative.x*.006
+			game.lab.tilt=clampf(game.lab.tilt+relative.y*.005,.05,1.47)
+	elif id==orbit_id and game.phase==game.Phase.IMPACT:
 		game.inspected=true
 		game.inspect.x-=relative.x*.008
 		game.inspect.y=clampf(game.inspect.y+relative.y*.004,-.68,1.1)
@@ -107,21 +132,54 @@ func _input(e):
 		_drag(-1,e.position,e.relative)
 
 func _action(k: String):
+	game.sound.click.play()
+	if k.begins_with("region"):
+		var id=k.trim_prefix("region").to_int()
+		if game.site!=id:
+			game.load_site(id)
+			game.atlas()
+		game.save_options()
+		return
+	if k.begins_with("vol"):
+		var id=int(k[3])
+		game.sound.volumes[id]=clampi(game.sound.volumes[id]+(10 if k.ends_with("+") else -10),0,100)
+		game.sound.set_mix()
+		game.save_options()
+		queue_redraw()
+		return
 	match k:
+		"atlas": game.atlas()
+		"tour": game.tour()
+		"lab": game.workshop()
+		"remove": game.lab.dismantle()
+		"undo": game.lab.restore(false)
+		"reset":
+			if Time.get_ticks_msec()<reset_until:
+				game.lab.restore(true)
+				reset_until=0
+			else: reset_until=Time.get_ticks_msec()+2500
+		"zoom+": game.lab.distance=maxf(11.,game.lab.distance-2.5)
+		"zoom-": game.lab.distance=minf(29.,game.lab.distance+2.5)
+		"level":
+			game.horizon=(game.horizon+1)%3
+			game.gaze.y=[-.1,-.38,-.78][game.horizon]
+		"stats": game.stats=not game.stats
+		"general": page=0
+		"audio": page=1
+		"weather": game.lighting.mode=(game.lighting.mode+1)%3
+		"cycle": game.lighting.cycle=not game.lighting.cycle
 		"launch": game.launch()
 		"pause": game.toggle_pause()
 		"deck": game.deck()
-		"setup":
-			game.phase = game.Phase.SETUP
-			release_all()
+		"setup": game.pause_menu()
 		"restore":
 			game.district.restore()
-			game.deck()
+			game.toggle_pause()
 		"replay":
 			game.replay = true
 			game.playback = 0
-		"time": game.set_light((game.lighting.style+1)%3)
-		"map": game.load_site((game.site+1)%3)
+		"time": game.set_light((game.lighting.style+1)%4)
+		"map": game.atlas()
 		"left": game.left_hand = not game.left_hand
 		"shake": game.shake = not game.shake
 		"assist": game.assist = not game.assist
@@ -129,7 +187,7 @@ func _action(k: String):
 		"sense": game.sensitivity = (game.sensitivity+1)%3
 		"invert": game.invert = not game.invert
 		"quality":
-			game.high = not game.high
+			game.quality=(game.quality+1)%4
 			game.apply_quality()
 		"0","1","2","3":
 			game.select(int(k))
@@ -178,6 +236,9 @@ func _draw():
 	left = maxf(inset,22)+12
 	right = w-left
 	match game.phase:
+		game.Phase.ATLAS: _atlas()
+		game.Phase.TOUR: _tour()
+		game.Phase.LAB: _lab()
 		game.Phase.DECK: _deck()
 		game.Phase.FLIGHT: _flight()
 		game.Phase.PAUSED,game.Phase.SETUP: _options()
@@ -185,6 +246,11 @@ func _draw():
 			if game.replay:
 				btn("pause",Rect2(right-213,33,213,74),"Закрыть повтор",false,21)
 			else: _results()
+
+	if game.stats and game.phase not in [game.Phase.SETUP,game.Phase.PAUSED]:
+		panel(Rect2(w*.5-156,15,312,41),Color("0b1720da"))
+		txt(Vector2(w*.5,42),game.frame_stats,17,PAPER,false,true)
+	if game.fade>0. and not game.testing: draw_rect(Rect2(0,0,w,h),Color(.045,.082,.098,game.fade*1.91))
 
 func _deck():
 	var margin = left+7
@@ -200,7 +266,7 @@ func _deck():
 		draw_line(Vector2(w*side+sign_x*42,90),Vector2(w*side+sign_x*38,110),AQUA,3,true)
 	polygon([[margin+4,58],[margin+23,20],[margin+43,58],[margin+23,47]],ORANGE)
 	txt(Vector2(margin+60,56),"IMPACT",36,PAPER,true)
-	txt(Vector2(margin+223,53),"С Е В Е Р   /   04",16,MUTED,true)
+	txt(Vector2(margin+223,53),"С Е В Е Р   /   05",16,MUTED,true)
 	btn("time",Rect2(w-margin-374,10,153,64),TIMES[game.lighting.style],false,22)
 	btn("setup",Rect2(w-margin-207,10,207,64),"Настройки",false,22)
 	panel(Rect2(margin+30,128,321,135),Color("0e171cec"),Color("838a8550"),9)
@@ -277,19 +343,99 @@ func _results():
 	btn("deck",Rect2(right-437,y+16,182,80),"В кабину")
 	btn("launch",Rect2(right-241,y+16,224,80),"Ещё полёт",true)
 
+func _atlas():
+	var x=left+14.
+	var width=w-2*x
+	var y=h-147
+	for i in 76:
+		var alpha=float(i)/76
+		draw_rect(Rect2(0,h*(.39+.61*alpha),w,h*.61/76+1),Color(.02,.048,.075,alpha*alpha*.88))
+		draw_rect(Rect2(0,i*2,w,2),Color(.02,.048,.075,(1.-alpha)*.58))
+	var logo=Vector2(x,28)
+	for i in 3:
+		var p=logo+Vector2(i*13,10 if i==1 else 0)
+		draw_colored_polygon(PackedVector2Array([p+Vector2(0,11),p+Vector2(11,0),p+Vector2(11,32),p+Vector2(0,43)]),ORANGE)
+	txt(logo+Vector2(58,32),"IMPACT",34,PAPER,true)
+	txt(logo+Vector2(218,30),"С Е В Е Р   /   05",17,PAPER,true)
+	btn("time",Rect2(w-x-452,23,132,59),TIMES[game.lighting.style],false,20)
+	btn("weather",Rect2(w-x-309,23,133,59),CLIMATE[game.lighting.mode],false,20)
+	btn("setup",Rect2(w-x-165,23,165,59),"Настройки",false,20)
+	panel(Rect2(x,y-204,192,42),Color("152633ed"),EDGE,8)
+	txt(Vector2(x+19,y-175),"ЛОКАЦИЯ   0%d   /   06"%(game.site+1),17,ORANGE,true)
+	var name=NAMES_MAP[game.site]
+	txt(Vector2(x,y-94)+Vector2(1,3),name,52,Color(.01,.04,.07,.54),true)
+	txt(Vector2(x,y-94),name,52,PAPER,true)
+	txt(Vector2(x+2,y-48),INFORMATION[game.site],21,PAPER)
+	var step=(width-45.)/6.
+	panel(Rect2(x-12,y-22,width+24,145),Color("0c1723ec"),Color("7b96995e"),20)
+	for i in 6:
+		var r=Rect2(x+i*(step+9),y-9,step,49)
+		buttons["region"+str(i)]=r
+		var selected=game.site==i
+		if selected: panel(r,Color("394039"),Color("e4b364"),10)
+		txt(r.get_center()+Vector2(0,7),TAGS[i],19,ORANGE if selected else MUTED,true,true)
+	btn("tour",Rect2(x,y+52,width*.31,60),"Прогулка",false,22)
+	btn("lab",Rect2(x+width*.31+12,y+52,width*.34-24,60),"Мастерская",false,22)
+	btn("deck",Rect2(x+width*.65,y+52,width*.35,60),"К полёту",true,22)
+
+func _tour():
+	btn("atlas",Rect2(left,24,139,66),"Карты",false,22)
+	btn("level",Rect2(right-301,24,175,66),["Улица","С высоты","Панорама"][game.horizon],false,21)
+	btn("pause",Rect2(right-114,24,114,66),"Пауза",false,21)
+	if joy_id==-99: stick=Vector2(right-137 if game.left_hand else left+137,h-138)
+	draw_circle(stick,93,Color("0d1b2890"))
+	draw_arc(stick,93,0,TAU,64,Color("d5e6e888"),2,true)
+	draw_circle(stick+game.aim*77,37,Color("fece84d1"))
+	if game.elapsed<5.:
+		panel(Rect2(w*.5-202,h-85,404,51),Color("12232cdd"))
+		txt(Vector2(w*.5,h-52),"Стик — движение, свайп — обзор",20,PAPER,false,true)
+
+func _lab():
+	var lab=game.lab
+	btn("atlas",Rect2(left,23,132,64),"Карты",false,21)
+	btn("pause",Rect2(right-122,23,122,64),"Пауза",false,21)
+	panel(Rect2(left+146,23,226,64),Color("132332e1"))
+	txt(Vector2(left+164,63),"Снято   %02d  /  %02d"%[lab.removed.size(),lab.modules.size()],21,AQUA,true)
+	btn("zoom+",Rect2(right-74,h*.41,74,72),"+",false,32)
+	btn("zoom-",Rect2(right-74,h*.41+83,74,72),"−",false,32)
+	panel(Rect2(left,h-115,right-left,93),Color("101d2af3"),EDGE,16)
+	if not lab.removed.is_empty():
+		btn("reset",Rect2(left+12,h-101,191,64),"Подтвердить" if reset_until>Time.get_ticks_msec() else "Собрать всё",false,20)
+		btn("undo",Rect2(left+216,h-101,153,64),"Отменить",false,20)
+	if lab.selected>=0:
+		txt(Vector2(right-407,h-62),lab.modules[lab.selected].title.capitalize(),21,PAPER,true)
+		btn("remove",Rect2(right-226,h-101,211,64),"Снять",true,22)
+	else:
+		var help="Коснись секции  ·  Свайп для поворота" if lab.removed.size()<lab.modules.size() else "Разборка завершена"
+		txt(Vector2(right-255,h-62),help,20,MUTED,false,true)
+
 func _options():
-	var pause = game.phase==game.Phase.PAUSED
-	var x = w*.5 - 485
-	var y = h*.5 - 295
-	draw_rect(Rect2(0,0,w,h),Color("04111dcc"))
-	panel(Rect2(x,y,970,590),INK,EDGE,20)
-	txt(Vector2(x+34,y+65),"Пауза" if pause else "Настройки",36,PAPER,true)
-	var options = [["sense","Чувствительность",["Мягкая","Обычная","Высокая"][game.sensitivity]],["invert","Инверсия","Да" if game.invert else "Нет"],["assist","Выравнивание","Авто" if game.assist else "Ручное"],["left","Джойстик","Справа" if game.left_hand else "Слева"],["quality","Графика","Высокая" if game.high else "Экономная"],["cam","Камера",["Сзади","От 1-го лица","Обзор"][game.view]],["shake","Тряска камеры","Да" if game.shake else "Нет"],["time","Освещение",TIMES[game.lighting.style]]]
-	for i in options.size():
-		var a = options[i]
-		var t = y+96+(i%4)*87
-		var u = x+30+floori(i/4.)*470
-		txt(Vector2(u,t+43),a[1],21,PAPER)
-		btn(a[0],Rect2(u+230,t,205,70),a[2],false,21)
-	btn("deck" if pause else "restore",Rect2(x+30,y+478,438,83),"В кабину" if pause else "Восстановить карту",false,23)
-	btn("pause",Rect2(x+499,y+478,441,83),"Продолжить" if pause else "Готово",true,24)
+	var pause=game.phase==game.Phase.PAUSED
+	var x=w*.5-477
+	var y=h*.5-316
+	draw_rect(Rect2(0,0,w,h),Color("040d17a9"))
+	panel(Rect2(x,y,954,632),Color("101e28fa"),EDGE,20)
+	txt(Vector2(x+32,y+61),"Пауза" if pause else "Настройки",33,PAPER,true)
+	btn("general",Rect2(x+480,y+20,206,60),"Управление",page==0,20)
+	btn("audio",Rect2(x+699,y+20,224,60),"Звук и мир",page==1,20)
+	if page==0:
+		var opts=[["sense","Чувствительность",["Мягкая","Обычная","Высокая"][game.sensitivity]],["invert","Инверсия","Вкл" if game.invert else "Выкл"],["assist","Выравнивание","Авто" if game.assist else "Ручное"],["left","Джойстик","Справа" if game.left_hand else "Слева"],["quality","Графика",SETTINGS[game.quality]],["cam","Камера",["Сзади","От 1-го лица","Обзор"][game.view]],["shake","Тряска","Вкл" if game.shake else "Выкл"],["stats","Статистика","Вкл" if game.stats else "Выкл"]]
+		for i in opts.size():
+			var u=x+30+floori(i/4.)*460
+			var t=y+112+i%4*94
+			txt(Vector2(u,t+41),opts[i][1],20,PAPER)
+			btn(opts[i][0],Rect2(u+220,t,197,66),opts[i][2],false,21)
+	else:
+		for i in 4:
+			var t=y+109+i*94
+			txt(Vector2(x+32,t+41),["Окружение","Улица","Эффекты","Интерфейс"][i],21)
+			btn("vol"+str(i)+"-",Rect2(x+208,t,65,66),"−",false,27)
+			txt(Vector2(x+327,t+42),str(game.sound.volumes[i])+"%",22,AQUA,true,true)
+			btn("vol"+str(i)+"+",Rect2(x+382,t,65,66),"+",false,27)
+		for i in 3:
+			txt(Vector2(x+501,y+150+i*94),["Время","Смена суток","Погода"][i],20)
+			btn(["time","cycle","weather"][i],Rect2(x+720,y+109+i*94,199,66),[TIMES[game.lighting.style],"Авто" if game.lighting.cycle else "Вручную",CLIMATE[game.lighting.mode]][i],false,20)
+		txt(Vector2(x+501,y+432),"Низкая графика отключает частицы дождя",17,MUTED)
+	draw_line(Vector2(x+30,y+504),Vector2(x+924,y+504),EDGE,1)
+	btn("atlas" if pause else "restore",Rect2(x+30,y+528,433,76),"К картам" if pause else "Восстановить карту",false,22)
+	btn("pause",Rect2(x+485,y+528,435,76),"Продолжить" if pause else "Готово",true,22)

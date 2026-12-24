@@ -30,7 +30,7 @@ func run(game,render: bool):
 		await _capture(game,"06-night")
 		game.set_light(0)
 		game.launch()
-		for i in 850:
+		for i in 1450:
 			game.step(1./60)
 			if game.phase==game.Phase.IMPACT: break
 		for i in 310: game.step(1./60)
@@ -55,6 +55,36 @@ func run(game,render: bool):
 		game.deck()
 		game.select(2)
 		await _capture(game,"10-silver")
+		for site in 6:
+			game.load_site(site)
+			game.set_light([0,1,0,3,0,1][site])
+			game.atlas()
+			for i in 48: game.step(.036)
+			await _capture(game,"%02d-%s"%[15+site,["base","centre","fields","works","ridge","docks"][site]])
+		game.load_site(1)
+		game.set_light(0)
+		game.tour()
+		for i in 602: game.step(.031)
+		await _capture(game,"21-street")
+		game.set_light(2)
+		game.lighting.mode=2
+		for i in 95: game.step(.033)
+		await _capture(game,"22-rain")
+		game.pause_menu()
+		game.ui._action("audio")
+		await _capture(game,"23-mixer")
+		game.toggle_pause()
+		game.lighting.mode=0
+		game.set_light(0)
+		game.workshop()
+		game.lab.restore(true)
+		game.lab.pick(game.get_viewport().get_visible_rect().size*.5)
+		await _capture(game,"24-workshop")
+		game.lab.dismantle()
+		for i in 32: game.step(.032)
+		await _capture(game,"25-strip")
+		game.sound.quiet()
+		await game.get_tree().create_timer(.22).timeout
 		game.get_tree().quit()
 		return
 	# Spin each display through three elevations and check its projected vertical margins.
@@ -72,7 +102,7 @@ func run(game,render: bool):
 					assert(normalized_y>-.481 and normalized_y<.691)
 	game.deck()
 	print("288 HANGAR ANGLES PASSED")
-	for site in 3:
+	for site in 6:
 		if game.site!=site: game.load_site(site)
 		print("stats map ",site," sections ",game.district.sections.size())
 		for model in 4:
@@ -82,7 +112,7 @@ func run(game,render: bool):
 			game.step(.2)
 			assert(game.elapsed==0)
 			game.toggle_pause()
-			for i in 850:
+			for i in 1450:
 				game.step(1./60)
 				if game.phase==game.Phase.IMPACT: break
 			assert(game.phase==game.Phase.IMPACT and game.last_break>=2)
@@ -140,6 +170,9 @@ func run(game,render: bool):
 		assert(game.look_goal.is_zero_approx())
 		game.toggle_pause()
 		assert(game.aim.is_zero_approx() and not game.fast)
+	await _world(game)
+	game.sound.quiet()
+	await game.get_tree().create_timer(.31).timeout
 	print("FLIGHT TEST PASSED")
 	game.get_tree().quit()
 
@@ -150,3 +183,67 @@ func _capture(game,name: String):
 	var image = game.get_viewport().get_texture().get_image()
 	var result = image.save_png(OS.get_environment("PREVIEW_DIR")+"/"+name+".png")
 	assert(result==OK)
+
+func _world(g):
+	var capture=AudioEffectCapture.new()
+	capture.buffer_length=.5
+	AudioServer.add_bus_effect(0,capture)
+	g.sound.update(.12,false)
+	g.sound.click.play()
+	await g.get_tree().create_timer(.32).timeout
+	var signal_peak=.0
+	var samples=capture.get_frames_available()
+	for frame in capture.get_buffer(samples): signal_peak=maxf(signal_peak,frame.length())
+	print("MIX ",samples," peak ",signal_peak)
+	assert(signal_peak>.00001)
+	AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
+	assert(g.sound.library.size()==13)
+	for k in g.sound.library:
+		assert(g.sound.library[k].get_length()>.19)
+		assert(g.sound.library[k].instantiate_playback())
+	for i in 6:
+		g.load_site(i)
+		g.atlas()
+		g.step(.04)
+		assert(g.town.visible and not g.plane.visible)
+		g.tour()
+		var car=g.town.cars[0]
+		var start=car.node.position
+		for j in 682:
+			g.step(.05)
+		print("street ",i," passes ",g.town.crossings," waits ",g.town.stopped," cars ",g.town.cars.size())
+		assert(g.town.crossings>0 and g.town.stopped>0)
+		assert(car.node.position.distance_to(start)>2)
+		g.ui._action("pause")
+		assert(g.phase==g.Phase.PAUSED)
+		g.ui._action("pause")
+		g.workshop()
+		g.lab.restore(true)
+		g.lab.pick(g.get_viewport().get_visible_rect().size*.5)
+		var chosen=g.lab.selected
+		assert(chosen>=0)
+		g.lab.dismantle()
+		g.lab.update(.56)
+		assert(not g.lab.modules[chosen].node.visible)
+		assert(g.lab.modules[chosen].body.collision_layer==0)
+		g.atlas()
+		g.workshop()
+		assert(g.lab.removed.has(chosen))
+		g.lab.restore(false)
+		assert(g.lab.modules[chosen].body.collision_layer==1)
+		g.atlas()
+		g.sound.clear_street()
+		await g.get_tree().process_frame
+	for q in 4:
+		g.quality=q
+		g.apply_quality()
+		assert(g.detail.detail==q and g.town.quality==q)
+	g.lighting.mode=2
+	for i in 90: g.step(.04)
+	assert(g.lighting.wet>.95)
+	g.lighting.cycle=true
+	g.lighting.cycle_time=47.
+	var old=g.lighting.style
+	g.step(.08)
+	assert(g.lighting.style!=old)
+	print("WORLD TEST PASSED")

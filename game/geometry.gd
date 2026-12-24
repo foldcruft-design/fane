@@ -12,7 +12,7 @@ var meshes := {}
 func _mesh(kind: String) -> Mesh:
 	var m: Mesh
 	match kind.trim_suffix("+"):
-		"box","tower","brick","ground","stone","glass","water","sward","zinc","bark": m = BoxMesh.new()
+		"shade","lamp","box","tower","brick","ground","stone","glass","water","sward","zinc","bark": m = BoxMesh.new()
 		"leaf":
 			m = SphereMesh.new()
 			m.radial_segments = 7
@@ -47,10 +47,23 @@ func _mesh(kind: String) -> Mesh:
 	if kind.ends_with("+"):
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.material = mat
+	if kind=="shade":
+		var contact=ShaderMaterial.new()
+		contact.shader=preload("res://contact.gdshader")
+		m.material=contact
+	if kind=="lamp":
+		var light=ShaderMaterial.new()
+		light.shader=preload("res://lamp.gdshader")
+		m.material=light
+	if kind in ["leaf","pine"]:
+		var green=ShaderMaterial.new()
+		green.shader=preload("res://foliage.gdshader")
+		green.set_shader_parameter("leaves",noise_map())
+		m.material=green
 	if kind in ["dust","fire"]:
 		var dust = ShaderMaterial.new()
 		dust.shader = preload("res://smoke.gdshader") if kind=="dust" else preload("res://fire.gdshader")
-		dust.set_shader_parameter("grain",grain)
+		dust.set_shader_parameter("grain",noise_map())
 		m.material = dust
 	if kind in ["tower","brick","stone","glass","ground","water","sward","zinc","bark"]: _finish_surface(m,kind)
 	return m
@@ -90,7 +103,7 @@ func bake(shadows = true):
 		batches[kind] = multi
 
 static var grain: ImageTexture
-func _finish_surface(m: Mesh, kind: String):
+static func noise_map():
 	if grain==null:
 		var noise = FastNoiseLite.new()
 		noise.seed = 751
@@ -99,9 +112,13 @@ func _finish_surface(m: Mesh, kind: String):
 		var img = noise.get_seamless_image(256,256)
 		img.generate_mipmaps()
 		grain = ImageTexture.create_from_image(img)
+	return grain
+
+func _finish_surface(m: Mesh, kind: String):
+	noise_map()
 	var shader = ShaderMaterial.new()
 	shader.shader = preload("res://surface.gdshader")
-	shader.set_shader_parameter("grain",grain)
+	shader.set_shader_parameter("grain",noise_map())
 	var id = {"ground":"paving","sward":"sward","zinc":"zinc","bark":"bark"}.get(kind,"masonry")
 	shader.set_shader_parameter("relief",preload("res://relief.gd").tile(id))
 	if kind in ["tower","brick","glass","ground","water","sward","zinc","bark"]:

@@ -151,8 +151,8 @@ func _jet():
 	add_child(plume)
 	plume.position = Vector3.BACK*3.27
 	plume.piece("tube+",Vector3.ZERO,Vector3(.417,.05,.417),"ff8130",AXIS)
-	plume.piece("cone+",Vector3.BACK*.44,Vector3(.403,.88,.403),"ffd687",AXIS)
-	plume.piece("cone+",Vector3.BACK*.718,Vector3(.278,1.43,.278),"fff6d8",AXIS)
+	plume.piece("cone+",Vector3.BACK*.44,Vector3(.455,.88,.455),"ffd687",AXIS)
+	plume.piece("cone+",Vector3.BACK*.718,Vector3(.302,1.43,.302),"fff6d8",AXIS)
 	plume.bake(false)
 	for kind in ["tube+","cone+"]:
 		var glow=ShaderMaterial.new()

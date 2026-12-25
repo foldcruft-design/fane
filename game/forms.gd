@@ -43,15 +43,21 @@ static func make(kind):
 			bridge(st,front,rear)
 		"leaf","chip":
 			var prev=[]
-			var count=9 if kind=="leaf" else 5
+			var count=11 if kind=="leaf" else 5
 			for r in 5:
 				var row=[]
 				for i in count:
-					var a=TAU*i/count+.38*r
-					var radius=[0.,.39,.48,.366,0.][r]*(1.+.23*sin(i*31.7+r*2.))
+					var a=TAU*i/count+.17*r
+					var radius=[0.,.39,.48,.366,0.][r]*(1.+.13*sin(i*31.7+r*2.))
 					var h=(r-2)*.25+(.088*sin(a*7.+r) if r>0 and r<4 else .0)
 					row.append(Vector3(cos(a)*radius,h,sin(a)*radius))
-				if r: bridge(st,prev,row)
+				if r and kind=="leaf":
+					for i in count:
+						var j=(i+1)%count
+						for v in [prev[i],row[i],row[j],prev[i],row[j],prev[j]]:
+							st.set_normal(v.normalized())
+							st.add_vertex(v)
+				elif r: bridge(st,prev,row)
 				prev=row
 		"pine":
 			for j in 3:

@@ -14,6 +14,15 @@ var crossings=0
 var stopped=0
 var obstacles=[]
 var steps=0
+func road_height(point):
+	var r=game.district.avenue()
+	var dz=minf(absf(point.z-r.position.y),absf(point.z-r.end.y))
+	var y=[.085,.11,.203,.16,.16,.16][game.site]
+	if game.site==2: y=lerpf(y,.33,smoothstep(42.,47.,point.x))
+	var cross=[.15,.27,.32,.34,.34,.34][game.site]
+	var half=[6.5,9.5,4.5,7.5,7.5,7.5][game.site]
+	return lerpf(y,cross,1.-smoothstep(half-1.,half+1.,dz))
+
 func build(root):
 	game=root
 	var r=game.district.avenue()
@@ -105,6 +114,7 @@ func _car(kind:int,c:int):
 		chassis.box(Vector3(k*.72,.51,-length*.5),Vector3(.26,.08,.08),"a6b0ba")
 	if kind==1: chassis.box(Vector3(0,1.69,1.04),Vector3(2.03,1.29,3.6),color)
 	var lights=Batch.new()
+	var rolling=[]
 	chassis.add_child(lights)
 	for s in [-1,1]:
 		for j in (6 if kind==2 else 2 if kind==1 else 0):
@@ -114,16 +124,20 @@ func _car(kind:int,c:int):
 			chassis.piece("tube",wheel,Vector3(.86,.34,.86),"171d21",Vector3(0,0,PI*.5))
 			chassis.piece("tube",wheel+Vector3(.19*s,0,0),Vector3(.49,.05,.49),"9da3a4",Vector3(0,0,PI*.5))
 			chassis.piece("tube",wheel+Vector3(.22*s,0,0),Vector3(.22,.05,.22),"414e57",Vector3(0,0,PI*.5))
+			for spoke in 5:
+				var a=spoke*TAU/5
+				var i=chassis.box(wheel+Vector3(s*.23,.157*cos(a),.157*sin(a)),Vector3(.026,.139,.058),"475664",Vector3(a,0,0))
+				rolling.append([i,wheel+Vector3(s*.23,0,0),a])
 			chassis.box(Vector3(.69*s,.93,length*.5*k),Vector3(.41,.148,.06),"e5d7bc" if k<0 else "99322b")
 		lights.piece("ball+",Vector3(s*.69,.93,-length*.5-.05),Vector3(.43,.146,.094),"fff1bf")
 		lights.box(Vector3(s*.77,.94,length*.5+.05),Vector3(.34,.21,.12),"ff4128")
 		chassis.box(Vector3(1.11*s,1.27,-upper*.37),Vector3(.28,.17,.19),color)
-	chassis.piece("shade",Vector3(0,.051,0),Vector3(3.8,.02,length*1.5),"212626")
+	chassis.piece("shade",Vector3(0,.045,0),Vector3(3.17,.02,length*1.23),"212626")
 	lights.bake(false)
 	chassis.bake()
 	for part in chassis.get_children():
 		if part is MultiMeshInstance3D: part.visibility_range_end=330
-	return {"node":node,"body":chassis,"glow":lights,"length":length,"kind":kind}
+	return {"node":node,"body":chassis,"glow":lights,"length":length,"kind":kind,"rolling":rolling}
 
 func _person(i):
 	var node=Node3D.new()
@@ -187,6 +201,7 @@ func update(dt):
 		car.offset=fposmod(car.offset+v*dt,path.get_baked_length())
 		var pos=path.sample_baked(car.offset)
 		var dir=(path.sample_baked(fposmod(car.offset+1.4,path.get_baked_length()))-pos).normalized()
+		pos.y=road_height(pos)
 		node.position=pos
 		node.basis=Basis.looking_at(dir)
 		if close:
@@ -194,7 +209,11 @@ func update(dt):
 			car.suspension+=(78.*(pitch-car.pitch)-12.*car.suspension)*dt
 			car.pitch+=car.suspension*dt
 			car.body.rotation=Vector3(car.pitch,0,clampf(dir.cross(car.prev_dir).y*2.,-.045,.045))
-			car.body.position.y=sin(car.offset*1.6)*v*.0026
+			car.body.position.y=sin(car.offset*1.6)*v*.0013
+			if eye.distance_squared_to(pos)<2100.:
+				for info in car.rolling:
+					var spin=Basis(Vector3.RIGHT,info[2]-car.offset/.43)
+					car.body.batches.box.set_instance_transform(info[0],Transform3D(spin*Basis.from_scale(Vector3(.026,.139,.058)),info[1]+spin.y*.157))
 		car.prev_dir=dir
 		car.speed=v
 		car.glow.visible=game.lighting.lamps>.32
@@ -249,6 +268,7 @@ func update(dt):
 				if dist>.002 and dist<.86: velocity+=sep.normalized()*(.86-dist)*.71
 		a.pos=a.pos.move_toward(target,delta*a.walk) if walk.length()<2. else a.pos+velocity.normalized()*delta*a.walk
 		a.node.position=a.pos
+		a.node.position.y=lerpf(road_height(a.pos)+.024,.395,smoothstep(walk_width-2.,walk_width-1.6,absf(a.pos.x-junction.x)))
 		if not a.node.visible: continue
 		a.node.rotation.y=atan2(-velocity.x,-velocity.z)
 		a.phase+=delta*a.walk*4.4

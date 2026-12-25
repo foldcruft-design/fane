@@ -16,7 +16,10 @@ func fixed(p,dim,hue):
 	solids.append(AABB(p-dim*.5,dim))
 
 func drop(kind,p,dim,hue,ang,delay,spin,vel):
-	var k=piece(kind,p,dim,hue,ang)
+	var twist=rng.randf_range(-.94,.94)
+	spin.y+=twist
+	vel+=Vector3(twist*2.4,rng.randf_range(-.25,1.3),rng.randf_range(-1.6,1.75))
+	var k=piece(kind,p,dim,Color(hue).darkened(rng.randf_range(.13,.41)).to_html(false),ang)
 	loose.append({"i":k,"kind":kind,"start":delay,"p":p,"d":dim,"a":ang,"w":spin,"v":vel,"floor":.21,"bounces":0})
 
 func build(origin:Vector3,hit:Vector3,wall,roof,tier):
@@ -110,9 +113,9 @@ func tick(dt):
 			f.a.z=z0+wrapf(f.a.z-z0,-PI*.5,PI*.5)*.24
 			var settle=f.bounces>=3 or absf(f.v.y)<1.17
 			if settle:
-				f.a.x=x0+rng.randf_range(-.05,.05)
-				f.a.z=z0+rng.randf_range(-.11,.11)
-				stack[cell]=minf(1.9,level+f.d[thick_axis]*.74)
+				f.a.x=x0+rng.randf_range(-.132,.132)
+				f.a.z=z0+rng.randf_range(-.22,.22)
+				stack[cell]=minf(2.15,level+f.d[thick_axis]*1.17)
 				rest_count+=1
 				loose.remove_at(i)
 			rot=Basis.from_euler(f.a)*Basis.from_scale(f.d)

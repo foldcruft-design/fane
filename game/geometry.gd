@@ -43,6 +43,11 @@ func _mesh(kind: String) -> Mesh:
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		m.surface_set_material(0,mat)
 	else: m.material = mat
+	if kind in ["saloon","canopy"]:
+		var car_paint=ShaderMaterial.new()
+		car_paint.shader=preload("res://coach.gdshader")
+		car_paint.set_shader_parameter("window",kind=="canopy")
+		m.surface_set_material(0,car_paint)
 	if kind=="shade":
 		var contact=ShaderMaterial.new()
 		contact.shader=preload("res://contact.gdshader")
@@ -94,7 +99,7 @@ func bake(shadows = true):
 			multi.set_instance_color(i, parts[kind][i][1])
 		var draw = MultiMeshInstance3D.new()
 		draw.multimesh = multi
-		if not shadows or kind.ends_with("+") or kind in ["ground","sward","water"]:
+		if not shadows or kind.ends_with("+") or kind in ["ground","sward","water","shade"]:
 			draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(draw)
 		batches[kind] = multi

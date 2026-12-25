@@ -72,7 +72,7 @@ func ground(x: float,z: float,width: float,length: float,tint: String,level = .0
 func _trees(x: float,z: float,r: float=1.0,pine=false):
 	var p = Vector3(x,0,z)
 	var g = landscape
-	g.piece("bark",p+Vector3.UP*2.7*r,Vector3(.53,5.4,.53)*r,BARK)
+	g.piece("bark",p+Vector3.UP*2.7*r,Vector3(.45,5.4,.45)*r,BARK,Vector3(.022*cos(x),z,.024*sin(z)))
 	if pine:
 		for j in 3:
 			g.piece("pine",p+Vector3.UP*(4+j*2.35)*r,Vector3(6.-j,6.45,6.-j)*r,["273c2c","364f35","4c653d"][j],Vector3(0,j+x,0))
@@ -81,7 +81,7 @@ func _trees(x: float,z: float,r: float=1.0,pine=false):
 		var k = rng.randi_range(0,4)
 		for j in 7:
 			var u = Vector3(1.41+.82*sin(x+j*13.),4.6+rng.randf()*2.9,.33).rotated(Vector3.UP,j*2.41+x)
-			if j%2==0: g.beam(p+Vector3.UP*3.4*r,p+u*r,.21,BARK)
+			if j%2==0: g.beam(p+Vector3.UP*(2.45+.53*sin(x))*r,p+u*r,.18,BARK)
 			if j==3: u=Vector3.UP*7.9
 			g.piece("leaf",p+u*r,Vector3(4.1,4.4+.68*sin(j+x),3.93)*r,palette[k] if j!=3 else palette[mini(k+1,4)],Vector3(.15,j,.28))
 
@@ -577,7 +577,8 @@ func _city_detail():
 		g.piece("lamp",stop+Vector3(-1.61*s,3.76,0),Vector3(.17,.37,8.65),"fbac42")
 		_post(path.x,center.z-s*6,-s)
 	for i in range(-floori(w)+2,floori(w)-1):
-		g.box(center+Vector3(i,.405,0),Vector3(.54,.07,4.2),"ede5cd")
+		var surface=[.085,.11,.203,.16,.16,.16][site]
+		g.box(center+Vector3(i,surface+.014,0),Vector3(.54,.015,4.2),"d7d1bd")
 	if site!=1 and site!=0:
 		_shop(center+Vector3(-17.2,0,0))
 	# Narrow-band contact shadows under trees and shrub clusters.

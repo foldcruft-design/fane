@@ -117,7 +117,7 @@ jobs:
           set -o pipefail
           timeout 540 xvfb-run -a godot --audio-driver Dummy --path game --resolution 1280x600 -- --snapshot 2>&1 | tee render.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' render.log; then exit 1; fi
-          test $(find previews -name '*.png' | wc -l) -eq 42
+          test $(find previews -name '*.png' | wc -l) -eq 44
       - uses: actions/upload-artifact@v4
         with:
           name: Flight-previews

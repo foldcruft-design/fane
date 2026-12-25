@@ -149,6 +149,14 @@ func run(game,render: bool):
 		game.camera.position=Vector3(14,9,-51)
 		game.camera.look_at(Vector3(0,8,-90))
 		await _capture(game,"42-barn")
+		game.set_light(2)
+		game.camera.position=Vector3(5.356,17.08,-44.86)
+		game.camera.look_at(Vector3(0,6.41,-78.55))
+		game.camera.fov=62.
+		await _capture(game,"43-before")
+		game.district.fracture(Vector3(0,12,-78.55))
+		for j in 290: game.district.tick(.022)
+		await _capture(game,"44-after")
 		game.sound.quiet()
 		await game.get_tree().create_timer(.22).timeout
 		game.get_tree().quit()

@@ -558,6 +558,9 @@ func _arcade(g):
 	ui._action("sectors")
 	await _controls(g)
 	assert(ui.buttons.has("zone8"))
+	# The preceding free-flight tests already discovered the centre of this map.
+	# Start the collection check with an empty slot, as on first installation.
+	g.visits[g.site]=0
 	ui._action("zone2")
 	g.tour()
 	assert(ft.sector(g.tourist)==2 and g.found_count()==0)

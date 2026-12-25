@@ -9,6 +9,8 @@ var pool = []
 var traffic = []
 var click = AudioStreamPlayer.new()
 var last = {}
+var fire_loop=AudioStreamPlayer3D.new()
+var queue=[]
 var game
 var t := 0.
 var surface := -1
@@ -21,10 +23,10 @@ func init(g):
 			AudioServer.set_bus_name(AudioServer.bus_count-1,bus)
 	if not AudioServer.get_bus_effect_count(0):
 		AudioServer.add_bus_effect(0,AudioEffectLimiter.new())
-	for key in LOOPS+MOTORS+["blast","steps","door","tap","wood","fall"]:
+	for key in LOOPS+MOTORS+["blast","steps","door","tap","wood","fall","shatter","clatter","timber","lift","embers"]:
 		var stream = load("res://audio/"+key+".ogg")
 		assert(stream and stream.get_length()>.1)
-		stream.loop = key in LOOPS or key in MOTORS
+		stream.loop = key in LOOPS or key in MOTORS or key=="embers"
 		library[key]=stream
 		if key in LOOPS and key!="engine":
 			var a=AudioStreamPlayer.new()
@@ -37,6 +39,12 @@ func init(g):
 		channel.bus="Effects"
 		add_child(channel)
 	blast.stream=library.blast
+	fire_loop.bus="Effects"
+	fire_loop.stream=library.embers
+	fire_loop.unit_size=28.
+	fire_loop.max_distance=126.
+	fire_loop.volume_db=-50.
+	add_child(fire_loop)
 	click.bus="Controls"
 	click.stream=library.tap
 	click.volume_db=-9
@@ -66,6 +74,7 @@ func cue(key:String,p:Vector3):
 	for a in pool:
 		if a.playing: continue
 		a.position=p
+		a.unit_size=24. if key in ["shatter","clatter","timber","lift"] else 9.
 		a.bus="Street" if key in ["door","steps"] else "Effects"
 		a.stream=library[key]
 		a.volume_db=-9 if a.bus=="Street" else -3
@@ -74,12 +83,17 @@ func cue(key:String,p:Vector3):
 		break
 
 func clear_street():
+	queue.clear()
+	fire_loop.stop()
 	for a in traffic+pool: a.stop()
 	last.clear()
 
 func update(dt:float,paused:bool):
 	t+=dt
 	power(dt,paused)
+	for a in pool: a.stream_paused=paused
+	fire_loop.stream_paused=paused
+	if not paused: crackle(dt)
 	var site=game.site
 	var flying=game.phase==game.Phase.FLIGHT or game.replay or (game.director.running and game.director.fired)
 	var wet=game.lighting.wet
@@ -134,8 +148,10 @@ func enter_flight():
 	motor.pitch_scale=.72
 	motor.volume_db=-28.
 	motor.play()
+	cue("lift",game.START)
 
 func reset_engine():
+	queue.clear()
 	motor.stop()
 	blast.stop()
 	duck=.0
@@ -151,6 +167,32 @@ func detonate(where:Vector3):
 	blast.volume_db=-.9
 	blast.play()
 	cue("fall",where)
+	if game.district.last_event in ["Пролом","Обрушение"]:
+		var id=game.district.skin
+		var effect="timber" if id=="bark" else ("clatter" if id=="zinc" else "shatter")
+		queue.append([{"timber":.61,"clatter":.31,"shatter":.15}[effect],effect,where])
+
+func crackle(dt):
+	for i in range(queue.size()-1,-1,-1):
+		queue[i][0]-=dt
+		if queue[i][0]<=0.:
+			cue(queue[i][1],queue[i][2])
+			queue.remove_at(i)
+	var near=null
+	var limit=126.*126.
+	if game.town and game.town.visible and game.district:
+		for fire in game.district.fires:
+			if not is_instance_valid(fire): continue
+			var d=fire.global_position.distance_squared_to(game.camera.position)
+			if d<limit:
+				limit=d
+				near=fire
+	if near:
+		fire_loop.position=near.global_position
+		if not fire_loop.playing: fire_loop.play()
+	var volume=.63*(1.-smoothstep(33.,47.,near.age)) if near else .0
+	fire_loop.volume_db=linear_to_db(maxf(.0001,lerpf(db_to_linear(fire_loop.volume_db),volume,1.-exp(-dt*5.))))
+	if not near and fire_loop.volume_db< -52: fire_loop.stop()
 
 func power(dt,paused):
 	duck=maxf(.0,duck-dt)

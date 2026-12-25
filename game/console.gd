@@ -59,6 +59,7 @@ func _gesture(id: int,p: Vector2, down: bool):
 			joy_id = -99
 			game.aim = Vector2.ZERO
 		if id==orbit_id:
+			if game.clean_view and moved<9: game.clean_view=false
 			if game.phase==game.Phase.LAB and moved<9: game.lab.pick(p)
 			if game.phase==game.Phase.ATLAS and absf(p.x-press.x)>88:
 				_action("region"+str(posmod(game.site+int(signf(press.x-p.x)),6)))
@@ -91,6 +92,7 @@ func _gesture(id: int,p: Vector2, down: bool):
 		moved=0.
 	elif game.phase==game.Phase.DECK or (game.phase==game.Phase.IMPACT and not game.replay):
 		orbit_id = id
+		moved=0.
 	elif game.phase in [game.Phase.FLIGHT,game.Phase.TOUR] and look_id==-99:
 		look_id = id
 
@@ -111,6 +113,7 @@ func _drag(id: int,p: Vector2,relative: Vector2):
 			game.lab.angle-=relative.x*.006
 			game.lab.tilt=clampf(game.lab.tilt+relative.y*.005,.05,1.47)
 	elif id==orbit_id and game.phase==game.Phase.IMPACT:
+		moved+=relative.length()
 		game.inspected=true
 		game.inspect.x-=relative.x*.008
 		game.inspect.y=clampf(game.inspect.y+relative.y*.004,-.68,1.1)
@@ -200,10 +203,11 @@ func _action(k: String):
 		"restore":
 			game.district.restore()
 			game.toggle_pause()
-		"replay":
-			game.sound.enter_flight()
-			game.replay = true
-			game.playback = 0
+		"replay": game.start_review()
+		"freeze": game.rate=1. if game.rate==0. else .0
+		"quarter": game.rate=1. if game.rate==.25 else .25
+		"lens": game.lens=1. if game.lens>1.8 else (2. if game.lens>1.1 else 1.5)
+		"clean": game.clean_view=true
 		"time": game.set_light((game.lighting.style+1)%4)
 		"map": game.atlas()
 		"left": game.left_hand = not game.left_hand
@@ -271,12 +275,14 @@ func _draw():
 		game.Phase.FLIGHT: _flight()
 		game.Phase.PAUSED,game.Phase.SETUP: _options()
 		game.Phase.IMPACT:
+			if game.clean_view: return
+			if not game.replay: _review_tools()
 			if game.director.active: _aftermath()
 			elif game.replay:
 				btn("pause",Rect2(right-213,33,213,74),"Закрыть повтор",false,21)
 			else: _results()
 
-	if game.stats and not game.director.active and game.phase not in [game.Phase.SETUP,game.Phase.PAUSED,game.Phase.ATLAS,game.Phase.DECK]:
+	if game.stats and game.phase!=game.Phase.IMPACT and not game.director.active and game.phase not in [game.Phase.SETUP,game.Phase.PAUSED,game.Phase.ATLAS,game.Phase.DECK]:
 		panel(Rect2(w*.5-156,15,312,41),Color("0b1720da"))
 		txt(Vector2(w*.5,42),game.frame_stats,17,PAPER,false,true)
 	if game.fade>0. and not game.testing: draw_rect(Rect2(0,0,w,h),Color(.045,.082,.098,game.fade*1.91))
@@ -295,7 +301,7 @@ func _deck():
 		draw_line(Vector2(w*side+sign_x*42,90),Vector2(w*side+sign_x*38,110),AQUA,3,true)
 	polygon([[margin+4,58],[margin+23,20],[margin+43,58],[margin+23,47]],ORANGE)
 	txt(Vector2(margin+60,56),"IMPACT",36,PAPER,true)
-	txt(Vector2(margin+223,53),"С Е В Е Р   /   06",16,MUTED,true)
+	txt(Vector2(margin+223,53),"С Е В Е Р   /   07",16,MUTED,true)
 	btn("time",Rect2(w-margin-374,10,153,64),TIMES[game.lighting.style],false,22)
 	btn("setup",Rect2(w-margin-207,10,207,64),"Настройки",false,22)
 	panel(Rect2(margin+30,128,321,135),Color("0e171cec"),Color("838a8550"),9)
@@ -363,6 +369,13 @@ func _flight():
 		panel(Rect2(w*.5-208,110,416,58),INK)
 		txt(Vector2(w*.5,148),"Край карты. Поверни обратно",22,SUN,true,true)
 
+func _review_tools():
+	var x=w*.5-257
+	btn("freeze",Rect2(x,24,148,66),"Продолжить" if game.rate==0. else "Стоп-кадр",game.rate==0.,19)
+	btn("quarter",Rect2(x+158,24,94,66),"×0,25",game.rate==.25,20)
+	btn("lens",Rect2(x+262,24,94,66),"×%s"%str(game.lens),game.lens>1.,20)
+	btn("clean",Rect2(x+366,24,148,66),"Скрыть UI",false,19)
+
 func _results():
 	var y = h-136
 	panel(Rect2(left,y,right-left,112),Color("0d1925f5"),EDGE,16)
@@ -385,7 +398,7 @@ func _atlas():
 		var p=logo+Vector2(i*13,10 if i==1 else 0)
 		draw_colored_polygon(PackedVector2Array([p+Vector2(0,11),p+Vector2(11,0),p+Vector2(11,32),p+Vector2(0,43)]),ORANGE)
 	txt(logo+Vector2(58,32),"IMPACT",34,PAPER,true)
-	txt(logo+Vector2(218,30),"С Е В Е Р   /   06",17,PAPER,true)
+	txt(logo+Vector2(218,30),"С Е В Е Р   /   07",17,PAPER,true)
 	btn("time",Rect2(w-x-452,23,132,59),TIMES[game.lighting.style],false,20)
 	btn("weather",Rect2(w-x-309,23,133,59),CLIMATE[game.lighting.mode],false,20)
 	btn("setup",Rect2(w-x-165,23,165,59),"Настройки",false,20)

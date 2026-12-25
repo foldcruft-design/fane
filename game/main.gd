@@ -71,6 +71,29 @@ var deck_platform = preload("res://geometry.gd").new()
 var testing := false
 var course := []
 var replay := false
+var fresh_scene=false
+var rewind_damage=false
+var rate=1.
+var lens=1.
+var clean_view=false
+
+func reset_view():
+	rate=1.
+	lens=1.
+	clean_view=false
+
+func start_review():
+	reset_view()
+	if burst: burst.free()
+	rewind_damage=fresh_scene
+	if rewind_damage: district.restore()
+	sound.clear_street()
+	sound.enter_flight()
+	replay=true
+	playback=0
+	plane.transform=course.front()
+	follow(0,true)
+
 var playback := 0.0
 var record_step := 0.0
 
@@ -199,6 +222,7 @@ func cockpit():
 	director.prepare()
 
 func _clear_mode():
+	reset_view()
 	director.leave()
 	sound.reset_engine()
 	wake.clear()
@@ -328,6 +352,9 @@ func deck():
 	ui.queue_redraw()
 
 func launch():
+	reset_view()
+	fresh_scene=district.broken==0 and district.craters.is_empty()
+	rewind_damage=false
 	town.show()
 	director.leave()
 	sound.enter_flight()
@@ -434,6 +461,7 @@ func fly(dt: float, axis: Vector2):
 		deck()
 
 func crash(point: Vector3):
+	reset_view()
 	wake.clear()
 	phase = Phase.IMPACT
 	town.show()
@@ -472,13 +500,17 @@ func _impact_camera():
 	if barrier!=Vector3.INF and barrier.distance_to(impact)>3:
 		camera.position = barrier.lerp(impact,.11)
 	if shake: camera.position += Vector3(.26*cos(elapsed*41),.21*sin(elapsed*46),0)*maxf(0,1-elapsed*1.7)
-	camera.look_at(impact-Vector3.UP*.84)
-	camera.fov = 62
+	var sink=4.75*smoothstep(.15,2.2,elapsed) if district.skin=="bark" else .0
+	camera.look_at(impact-Vector3.UP*(.84+sink))
+	camera.fov = 62./lens
 
 func toggle_pause():
 	if replay:
 		sound.reset_engine()
 		replay = false
+		if rewind_damage:
+			district.fracture(impact)
+			rewind_damage=false
 		plane.hide()
 		shadow.hide()
 		_impact_camera()
@@ -488,7 +520,8 @@ func toggle_pause():
 		if lab: lab.process_mode=Node.PROCESS_MODE_INHERIT
 		input_axis=Vector2.ZERO
 	elif phase==Phase.IMPACT:
-		if director.active: cockpit()
+		if clean_view: clean_view=false
+		elif director.active: cockpit()
 		else: deck()
 	elif phase==Phase.DECK: atlas()
 	ui.release_all()
@@ -532,7 +565,12 @@ func _process(delta):
 	step(minf(delta,.08))
 
 func step(dt: float):
-	var paused=phase in [Phase.PAUSED,Phase.SETUP]
+	var review=phase==Phase.IMPACT and not replay
+	var paused=phase in [Phase.PAUSED,Phase.SETUP] or (review and rate==0.)
+	if review and paused:
+		_impact_camera()
+		ui.queue_redraw()
+	if review and not paused: dt*=rate
 	if not testing: sound.update(dt,paused)
 	if not paused: lighting.drops.position=camera.position+Vector3(-2,14,0)
 	if paused: return

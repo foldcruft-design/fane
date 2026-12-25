@@ -114,6 +114,7 @@ func _inside(t):
 	c.fov=57.
 
 func start(again=false):
+	game.reset_view()
 	game.camera.projection=Camera3D.PROJECTION_PERSPECTIVE
 	game.ui.release_all()
 	game.district.restore()
@@ -225,5 +226,6 @@ func impact_view():
 	off.y=maxf(2.-marker.y,off.y)
 	c.position=marker+off
 	if game.shake: c.position+=Vector3(.24*cos(a*43),.2*sin(a*37),0)*maxf(0,1.-a*1.95)
-	c.look_at(marker-Vector3.UP*.7)
-	c.fov=60.
+	var sink=3.55*smoothstep(.29,2.2,a) if game.district.skin=="bark" else .0
+	c.look_at(marker-Vector3.UP*(.7+sink))
+	c.fov=60./game.lens

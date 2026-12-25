@@ -23,7 +23,7 @@ func build(id: int):
 	shell.mesh = skin.commit()
 	var mat = ShaderMaterial.new()
 	mat.shader = preload("res://finish.gdshader")
-	mat.set_shader_parameter("brushed",preload("res://relief.gd").tile("zinc"))
+	mat.set_shader_parameter("brushed",preload("res://relief.gd").tile("enamel"))
 	shell.material_override = mat
 	add_child(shell)
 	bake()
@@ -154,11 +154,18 @@ func _jet():
 	plume.piece("cone+",Vector3.BACK*.44,Vector3(.403,.88,.403),"ffd687",AXIS)
 	plume.piece("cone+",Vector3.BACK*.718,Vector3(.278,1.43,.278),"fff6d8",AXIS)
 	plume.bake(false)
+	for kind in ["tube+","cone+"]:
+		var glow=ShaderMaterial.new()
+		glow.shader=preload("res://plume.gdshader")
+		glow.set_shader_parameter("turbulence",noise_map())
+		glow.set_shader_parameter("tint",Color(["ff8a43","8acaff","b3cfff"][model]))
+		plume.meshes[kind].material=glow
 
 func animate(t: float, flying: bool, boost: bool):
 	if prop: prop.rotation.z = t*(65.0 if flying else 1.38)
 	if plume:
 		plume.visible = flying
+		for m in plume.meshes.values(): m.material.set_shader_parameter("clock",t)
 		plume.scale.z = (1.72 if boost else .89)+sin(t*57)*.095
 
 # Sample the visual envelope only. These points are used by the hangar camera.

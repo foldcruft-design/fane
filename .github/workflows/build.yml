@@ -90,22 +90,22 @@ jobs:
           grep -q 'FLIGHT TEST PASSED' smoke.log
       - name: Export and verify native APK
         run: |
-          apk="$PWD/IMPACT-0.6-arm64.apk"
+          apk="$PWD/IMPACT-0.7-arm64.apk"
           godot --headless --path game --export-debug Android "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           unzip -Z1 "$apk" > entries.log
           grep -q 'lib/arm64-v8a/libgodot_android.so' entries.log
           grep -q 'assets/project.binary' entries.log
           grep -q 'assets/places.gdc' entries.log
-          test $(grep -c "oggvorbisstr$" entries.log) -eq 18
-          test $(grep -c "^assets/materials/.*matmap$" entries.log) -eq 5
-          test $(stat -c %s "$apk") -ge 55000000
+          test $(grep -c "oggvorbisstr$" entries.log) -eq 23
+          test $(grep -c "^assets/materials/.*matmap$" entries.log) -eq 9
+          test $(stat -c %s "$apk") -ge 115343360
           if grep -Eq '\.(html|js)$' entries.log; then exit 1; fi
           ls -lh "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: IMPACT-0.6-arm64
-          path: IMPACT-0.6-arm64.apk
+          name: IMPACT-0.7-arm64
+          path: IMPACT-0.7-arm64.apk
           if-no-files-found: error
           retention-days: 30
       - name: Render gameplay previews
@@ -115,9 +115,9 @@ jobs:
           mkdir previews
           export PREVIEW_DIR="$PWD/previews"
           set -o pipefail
-          timeout 360 xvfb-run -a godot --audio-driver Dummy --path game --resolution 1280x600 -- --snapshot 2>&1 | tee render.log
+          timeout 540 xvfb-run -a godot --audio-driver Dummy --path game --resolution 1280x600 -- --snapshot 2>&1 | tee render.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' render.log; then exit 1; fi
-          test $(find previews -name '*.png' | wc -l) -eq 34
+          test $(find previews -name '*.png' | wc -l) -eq 42
       - uses: actions/upload-artifact@v4
         with:
           name: Flight-previews

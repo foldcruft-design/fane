@@ -83,23 +83,39 @@ func _car(kind:int,c:int):
 	var length=[4.67,5.81,9.47][kind]
 	var height=[1.6,2.3,2.86][kind]
 	if kind==2: color="d69536"
-	chassis.box(Vector3(0,.78,0),Vector3(2.1,.82,length),color)
+	chassis.piece("saloon" if kind==0 else "box",Vector3(0,.78,0),Vector3(2.14,.86,length),color)
 	chassis.box(Vector3(0,.42,0),Vector3(2.16,.14,length+.12),"1e2b32")
 	var upper=length-(1.87 if kind==0 else .36)
-	chassis.box(Vector3(0,(height+1.04)*.5,.06),Vector3(1.99,height-1.,upper),"213441")
-	chassis.box(Vector3(0,height,.06),Vector3(2.09,.15,upper),color)
+	if kind==0:
+		chassis.piece("canopy",Vector3(0,1.416,.08),Vector3(2.06,.661,3.54),"203444")
+		chassis.box(Vector3(0,1.74,.116),Vector3(1.31,.064,1.25),color)
+		for s in [-1,1]:
+			chassis.beam(Vector3(s*.7,1.66,-.49),Vector3(s*.94,1.1,-1.59),.075,color)
+			chassis.beam(Vector3(s*.7,1.66,.72),Vector3(s*.94,1.11,1.79),.14,color)
+			chassis.box(Vector3(.86*s,1.39,.14),Vector3(.07,.53,.108),"15202a")
+			for k in [-1,1]:
+				chassis.box(Vector3(1.018*s,1.01,k*.68+.21),Vector3(.06,.054,.21),"a1acb1")
+	else:
+		chassis.piece("glass",Vector3(0,(height+1.04)*.5,.06),Vector3(1.99,height-1.,upper),"213441")
+		chassis.box(Vector3(0,height,.06),Vector3(2.09,.15,upper),color)
+	chassis.box(Vector3(0,.78,-length*.5),Vector3(.94,.31,.069),"1e2831")
+	for k in [-1,1]:
+		chassis.box(Vector3(0,.78+k*.09,-length*.5-.035),Vector3(.92,.032,.02),"a4b3b6")
+		chassis.box(Vector3(0,.61,k*(length*.5+.052)),Vector3(.56,.17,.028),"e0dbca")
+		chassis.box(Vector3(k*.72,.51,-length*.5),Vector3(.26,.08,.08),"a6b0ba")
 	if kind==1: chassis.box(Vector3(0,1.69,1.04),Vector3(2.03,1.29,3.6),color)
 	var lights=Batch.new()
 	chassis.add_child(lights)
 	for s in [-1,1]:
-		for j in (6 if kind==2 else 2):
+		for j in (6 if kind==2 else 2 if kind==1 else 0):
 			chassis.box(Vector3(s,(height+1.04)*.5,upper*(float(j)/(5 if kind==2 else 1)-.5)),Vector3(.11,height-1.,.14),color)
 		for k in [-1,1]:
 			var wheel=Vector3(1.*s,.43,length*.31*k)
 			chassis.piece("tube",wheel,Vector3(.86,.34,.86),"171d21",Vector3(0,0,PI*.5))
 			chassis.piece("tube",wheel+Vector3(.19*s,0,0),Vector3(.49,.05,.49),"9da3a4",Vector3(0,0,PI*.5))
-			chassis.box(Vector3(.76*s,.98,length*.5*k),Vector3(.49,.19,.06),"e5d7bc" if k<0 else "99322b")
-		lights.piece("ball+",Vector3(s*.77,.97,-length*.5-.05),Vector3(.56,.25,.12),"fff1bf")
+			chassis.piece("tube",wheel+Vector3(.22*s,0,0),Vector3(.22,.05,.22),"414e57",Vector3(0,0,PI*.5))
+			chassis.box(Vector3(.69*s,.93,length*.5*k),Vector3(.41,.148,.06),"e5d7bc" if k<0 else "99322b")
+		lights.piece("ball+",Vector3(s*.69,.93,-length*.5-.05),Vector3(.43,.146,.094),"fff1bf")
 		lights.box(Vector3(s*.77,.94,length*.5+.05),Vector3(.34,.21,.12),"ff4128")
 		chassis.box(Vector3(1.11*s,1.27,-upper*.37),Vector3(.28,.17,.19),color)
 	chassis.piece("shade",Vector3(0,.051,0),Vector3(3.8,.02,length*1.5),"212626")

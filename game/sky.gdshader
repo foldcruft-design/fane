@@ -6,28 +6,37 @@ uniform sampler2D field : repeat_enable,filter_linear_mipmap;
 uniform float overcast;
 uniform float daylight;
 uniform int layers=4;
+float stars(vec2 p){
+	vec2 id=floor(p);
+	float n=fract(sin(dot(id,vec2(144.7,62.9)))*14215.);
+	return smoothstep(.991,1.,n)*(1.-smoothstep(.0,.23,length(fract(p)-.5)));
+}
 void sky(){
 	vec3 dir=EYEDIR;
-	vec3 c=mix(horizon,zenith,smoothstep(0.,.70,max(dir.y,0.)));
+	float alt=max(dir.y,0.);
+	vec3 c=mix(horizon,zenith,smoothstep(0.,.72,pow(alt,.73)));
 	float sun=max(dot(dir,LIGHT0_DIRECTION),0.);
-	c+=vec3(1.,.76,.43)*(pow(sun,170.)*.63+smoothstep(.9988,.9998,sun))*daylight;
-	if(dir.y>.018){
-		vec2 ray=dir.xz/max(.045,dir.y);
-		vec2 drift=vec2(TIME*.00092,.00022*TIME);
-		float density=0.;
-		float lit=0.;
+	c+=vec3(1.,.79,.51)*(pow(sun,12.)*.22+pow(sun,178.)*.72+smoothstep(.99951,.99988,sun)*1.6)*daylight;
+	if(alt>.003){
+		c+=vec3(.85,.91,1.)*(stars(dir.xz*210./(.58+alt))*.69+smoothstep(.9995,.9998,sun))*(1.-daylight)*smoothstep(.07,.34,alt);
+		vec2 ray=dir.xz/(alt+.22);
+		vec2 drift=vec2(TIME*.00106,.00026*TIME);
+		float lod=mix(3.6,.12,smoothstep(.01,.45,alt));
+		float opacity=0.;
+		float light=0.;
 		for(int i=0;i<6;i++){
 			if(i>=layers)break;
 			float z=(float(i)+.5)/float(layers);
-			vec2 uv=ray*(.098+z*.021)+drift;
-			float n=textureLod(field,uv,0.).r*.76+.24*textureLod(field,uv*4.31+drift*2.+z*.02,0.).r;
-			float shade=textureLod(field,uv+vec2(.008,.006),0.).r;
-			float d=smoothstep(.46,.65,n+overcast*.27-.11*abs(z-.5))*2.1/float(layers);
-			lit+=max(0.,1.-density)*d*clamp(.76+(n-shade)*1.47-z*.24,.25,1.);
-			density+=max(0.,1.-density)*d;
+			vec2 uv=ray*(.092+z*.013)+drift;
+			float n=textureLod(field,uv,lod).b*.76+.24*textureLod(field,uv*2.92+drift+z*.016,lod+1.).b;
+			float shade=textureLod(field,uv+.009*LIGHT0_DIRECTION.xz,lod+.7).b;
+			float d=smoothstep(.45,.655,n+overcast*.24-.1*abs(z-.5))*2.15/float(layers);
+			float weight=clamp(d,0.,1.)*(1.-opacity);
+			light+=weight*clamp(.84+(n-shade)*1.85-z*.52,.1,1.);
+			opacity+=weight;
 		}
-		vec3 tint=mix(zenith*.7,vapor,clamp(lit/max(.001,density)+.28*sun,.0,1.))*(1.-overcast*.37);
-		c=mix(c,tint,clamp(density,0.,1.)*smoothstep(.02,.17,dir.y));
+		vec3 tint=mix(zenith*.67,vapor,clamp(light/max(.001,opacity)+.21*sun,0.,1.))*(1.-overcast*.43);
+		c=mix(c,tint,opacity*smoothstep(.01,.17,alt));
 	}
 	COLOR=c;
 }

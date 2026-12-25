@@ -4,6 +4,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform sampler2D relief : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool sward = false;
+uniform bool slate = false;
 uniform bool zinc = false;
 uniform bool bark = false;
 uniform bool tower = false;
@@ -88,8 +89,20 @@ void fragment(){
 			shade*=mix(.59,.97,smoothstep(.0,19.,world.y));
 		}
 	} else if (glass) {
-		albedo *= .82+.21*large+.18*gr;
+		float rim=pow(1.-abs(dot(NORMAL,VIEW)),3.);
+		albedo=mix(albedo,vec3(.59,.71,.76),.2*large+.48*rim)+.13*smoothstep(.42,.82,local.y+.35);
+		albedo*=.74+.17*large+.16*gr;
 		ROUGHNESS=.36;
+	} else if (slate) {
+		vec2 roof = uv0 * vec2(2.05,1.43);
+		roof.x+=mod(floor(roof.y),2.)*.5;
+		vec2 f=fract(roof);
+		float joint=min(f.x,1.-f.x);
+		float fade=1.-smoothstep(.15,.83,length(fwidth(uv0)));
+		float variation=rand1(floor(roof));
+		shade*=mix(.96,(.81+variation*.29)*(.64+.36*smoothstep(.02,.14,f.y))*(.74+.26*smoothstep(.0,.08,joint)),fade);
+		shade+=relief_value*.21;
+		ROUGHNESS=.57+.18*gr;
 	} else if (zinc) {
 		float seam = fract(uv0.x*1.5);
 		shade*=.75+.21*smoothstep(.03,.13,seam)+.12*smoothstep(.9,.94,seam);
@@ -97,6 +110,9 @@ void fragment(){
 		METALLIC=.19;
 	} else if(bark) {
 		float plank = fract(uv0.y*2.7);
+		float band = floor(uv0.y*2.7);
+		shade *= .87+.2*rand1(vec2(band,cell));
+		shade *= mix(.69,1.,smoothstep(.2,2.,world.y));
 		shade *= (.71+.31*smoothstep(.0,.11,plank))*(.96+relief_value*.38);
 	} else if (sward) {
 		float patch=texture(grain,p*.032).r;

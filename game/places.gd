@@ -75,15 +75,15 @@ func _trees(x: float,z: float,r: float=1.0,pine=false):
 	g.piece("bark",p+Vector3.UP*2.7*r,Vector3(.53,5.4,.53)*r,BARK)
 	if pine:
 		for j in 3:
-			g.piece("pine",p+Vector3.UP*(4+j*2.35)*r,Vector3(5.5-j,6.45,5.5-j)*r,["263f34","354f3e","476145"][j])
+			g.piece("pine",p+Vector3.UP*(4+j*2.35)*r,Vector3(6.-j,6.45,6.-j)*r,["273c2c","364f35","4c653d"][j],Vector3(0,j+x,0))
 	else:
-		var palette = ["365736","254c36","596c2d","777735","956338"]
+		var palette = ["46623b","344f32","617239","77763a","907138"]
 		var k = rng.randi_range(0,4)
 		for j in 7:
-			var u = Vector3(1.63,5.1+rng.randf()*2.7,.33).rotated(Vector3.UP,j*2.41+x)
+			var u = Vector3(1.41+.82*sin(x+j*13.),4.6+rng.randf()*2.9,.33).rotated(Vector3.UP,j*2.41+x)
 			if j%2==0: g.beam(p+Vector3.UP*3.4*r,p+u*r,.21,BARK)
 			if j==3: u=Vector3.UP*7.9
-			g.piece("leaf",p+u*r,Vector3(3.5,3.82,3.4)*r,palette[k] if j!=3 else palette[mini(k+1,4)],Vector3(.15,j,.28))
+			g.piece("leaf",p+u*r,Vector3(4.1,4.4+.68*sin(j+x),3.93)*r,palette[k] if j!=3 else palette[mini(k+1,4)],Vector3(.15,j,.28))
 
 func _post(x: float,z: float,s: int):
 	var g = landscape
@@ -278,7 +278,11 @@ func _block(x: float,z: float,wid: float,dep: float,n: int,stone: bool):
 		for s in [-1,1]:
 			var q = point+Vector3.BACK*s*d0*.5
 			if f==0:
-				box(q,Vector3(7,4.86,.19),"1c2933")
+				piece("glass",q,Vector3(7,4.86,.19),"1c2933")
+				for j in [-1,0,1]:
+					box(q+Vector3(j*1.76,-.28,s*.12),Vector3(.116,4.16,.19),TIN)
+				for k in [-1,1]:
+					piece("lamp",q+Vector3(k*2.7,.74,s*.21),Vector3(.2,1.76,.18),"fee0a1")
 				box(q+Vector3(0,1.74,s*1.23),Vector3(12,.32,3.8),trim)
 				for k in [-1,1]:
 					box(q+Vector3(k*4.8,-.4,2.6*s),Vector3(.32,4.2,.32),STEEL)
@@ -291,7 +295,10 @@ func _block(x: float,z: float,wid: float,dep: float,n: int,stone: bool):
 					for k in [-1,1]:
 						var balc = q+Vector3(w0*.29*k,-2.16,s*1.18)
 						box(balc,Vector3(w0*.32,.32,2.7),BONE)
-						box(balc+Vector3(0,.82,1.14*s),Vector3(w0*.32,1.37,.18),trim)
+						piece("glass",balc+Vector3(0,.82,1.14*s),Vector3(w0*.32,1.37,.18),"597481")
+						box(balc+Vector3(0,1.54,1.14*s),Vector3(w0*.32,.12,.19),trim)
+						for rail in [-1,0,1]:
+							box(balc+Vector3(rail*w0*.155,.81,1.25*s),Vector3(.1,1.46,.1),trim)
 						if style==3:
 							piece("leaf",balc+Vector3(1,1.57,.49*s),Vector3(4,1.9,1.35),"62783a")
 					box(point+Vector3(s*w0*.5,0,0),Vector3(1.2,5.1,d0*.29),trim)
@@ -411,16 +418,45 @@ func _cottage(x,z,barn):
 	var wall = "824638" if barn else ["c6b190","aea391","987557","c9c4ac"][rng.randi()%4]
 	var roof = SHINGLE[rng.randi()%SHINGLE.size()]
 	_start(base,Vector3(width,peak,depth),col,col if barn else -1)
+	if barn: sections[active].barn=true
 	piece("bark",base,Vector3(width,peak,depth),wall)
+	var frame = "d9c9b0" if barn else "eddfc5"
+	for t in [-1,1]:
+		var sill=Vector3(x,peak-.19,z+t*(depth*.5+.09))
+		box(sill,Vector3(width+.22,.31,.32),frame)
+		for j in [-1,1]:
+			var gutter=Vector3(x+j*(width*.5+.2),peak*.5,z+t*(depth*.5-1.))
+			piece("tube",gutter,Vector3(.21,peak,.21),"635e54")
+			if barn:
+				for k in (5 if t>0 else 0):
+					var pos=Vector3(x+j*(width*.5+.08),peak*.5,z+(k-2)*4.48)
+					box(pos,Vector3(.19,peak,.21),"b68362")
+					var window=pos+Vector3(j*.12,2.4,1.93)
+					box(window,Vector3(.22,2.58,2.45),frame)
+					piece("glass",window+Vector3.RIGHT*j*.12,Vector3(.1,2.24,2.13),"364552")
+					box(window+Vector3.RIGHT*j*.19,Vector3(.08,2.21,.097),frame)
+					box(window+Vector3.RIGHT*j*.19,Vector3(.08,.123,2.12),frame)
+				var door=Vector3(x+j*2.56,5.47,z+t*(depth*.5+.21))
+				piece("bark",door,Vector3(5.03,9.23,.14),"583127")
+				for k in [-1,1]:
+					box(door+Vector3(2.46*k,0,.1*t),Vector3(.18,9.38,.22),frame)
+					box(door+Vector3(0,4.52*k,.1*t),Vector3(5.11,.22,.21),frame)
+					box(door+Vector3(2.04*j,k*3.81,.28*t),Vector3(.92,.19,.15),DARK)
+				beam(door+Vector3(j*2.41,4.44,.14*t),door+Vector3(-j*2.41,-4.44,.14*t),.21,frame)
+			else:
+				for y in ([2.78,5.86] if peak>7. else [2.73]):
+					var q=Vector3(x+j*4.8,y,z+t*(depth*.5+.18))
+					piece("glass",q,Vector3(2.55,2.14,.09),"3c6170")
+					for m in [-1,1]:
+						box(q+Vector3(0,m*1.14,0),Vector3(3.21,.17,.48),frame)
+						box(q+Vector3(1.59*m,0,0),Vector3(.53,2.14,.18),roof)
+					box(q+Vector3(0,0,t*.08),Vector3(.11,2.14,.11),frame)
+					box(q+Vector3(0,.18,t*.08),Vector3(2.6,.096,.11),frame)
 	box(Vector3(x,.51,z),Vector3(width+.6,.98,depth+1),"666456")
 	for s in [-1,1]:
 		for t in [-1,1]:
 			box(base+Vector3(s*width*.5,0,t*depth*.5),Vector3(.45,peak,.45),"d5c6a9")
-		if barn:
-			box(base+Vector3(0,-1,s*depth*.5),Vector3(10,10,.26),"4e3931")
-			for k in [-1,1]:
-				beam(Vector3(x+k*4.86,1,z+s*(depth*.5+.19)),Vector3(x-k*4.86,10,z+s*(depth*.5+.19)),.29,"ae9c80")
-		else:
+		if not barn:
 			box(Vector3(x,1.94,z+s*depth*.5),Vector3(2.46,3.84,.32),"463b31")
 			for q in [-1,1]:
 				for y in ([2.78,5.86] if peak>7. else [2.73]):
@@ -445,13 +481,21 @@ func _cottage(x,z,barn):
 			elif style==3:
 				piece("stone",porch+Vector3(0,2.72,0),Vector3(2.28,5.44,3.3),"995540")
 	_start(Vector3(x,peak+1.92,z),Vector3(width+.8,4.45,depth+1),col,col if barn else -1)
-	for i in 9:
-		box(Vector3(x,peak+.25+.56*i,z),Vector3(width*(1-i*.111),.57,depth-.08),wall)
+	if barn: sections[active].barn=true
+	piece("gable",Vector3(x,peak+2.5,z),Vector3(width,5.,depth),wall)
 	for s in [-1,1]:
 		var rot = Vector3(0,0,-s*atan(10./width))
-		piece("zinc",Vector3(x+s*width*.25,peak+2.42,z),Vector3(sqrt(width*width*.25+25)+1.4,.47,depth+1.74),roof,rot)
-		for j in 6:
-			box(Vector3(x+s*width*.25,peak+2.61,z+(j-2.5)*depth*.18),Vector3(sqrt(width*width*.25+25)+1.3,.22,.11),"63534a",rot)
+		var length=sqrt(width*width*.25+25)+1.4
+		var mid=Vector3(x+s*width*.25,peak+2.47,z)
+		piece("slate",mid,Vector3(length,.39,depth+1.74),roof,rot)
+		for k in [-1,1]:
+			box(mid+Vector3(0,-.08,k*(depth*.5+.89)),Vector3(length,.41,.19),frame,rot)
+		box(Vector3(x+s*(width*.5+.56),peak-.28,z),Vector3(.31,.38,depth+1.75),"50483d")
+		var loft=Vector3(x,peak+1.83,z+s*(depth*.5+.08))
+		box(loft,Vector3(2.32,2.4,.22),frame)
+		piece("glass",loft+Vector3(0,0,.14*s),Vector3(2.,2.,.13),"344350")
+		for j in 5:
+			box(loft+Vector3(0,(j-2)*.37,s*.22),Vector3(2.12,.13,.09),frame if barn else roof)
 	box(Vector3(x,peak+5,z),Vector3(.4,.43,depth+1.8),"483832")
 	box(Vector3(x+3.55,peak+4,z-3),Vector3(1.2,5,1.4),"735245")
 
@@ -703,7 +747,7 @@ func _valley():
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://uplands.gdshader")
 	mat.set_shader_parameter("relief",noise_map())
-	mat.set_shader_parameter("rock",preload("res://relief.gd").tile("masonry"))
+	mat.set_shader_parameter("rock",preload("res://relief.gd").tile("granite"))
 	mountain.material_override=mat
 	add_child(mountain)
 	_cottage(0,-216,true)

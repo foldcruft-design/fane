@@ -186,6 +186,38 @@ var loosened=[]
 var shock_at=Vector3.ZERO
 var fallout=0
 var detail_level=2
+var collapses=[]
+
+func _timber(hit,p):
+	var bottom=sections[hit.group]
+	var upper=sections[hit.group+1]
+	var origin=Vector3(bottom.center.x,0,bottom.center.z)
+	var rel=p-origin
+	face=Vector3.BACK*signf(rel.z) if absf(rel.z)>absf(rel.x) else Vector3.RIGHT*signf(rel.x)
+	if face.is_zero_approx(): face=Vector3.BACK
+	var timber=preload("res://collapse.gd").new()
+	add_child(timber)
+	wrecks.append(timber)
+	collapses.append(timber)
+	var wall=parts.bark[bottom.pieces.front()[1]][1]
+	var roof=Color("53433a")
+	for piece_id in upper.pieces:
+		if piece_id[0]=="slate": roof=parts.slate[piece_id[1]][1]
+	timber.build(origin,p,wall.to_html(false),roof.to_html(false),detail_level)
+	for sec in [bottom,upper]:
+		_move(sec,Vector3.DOWN*24.,Basis.IDENTITY,.0001)
+		sec.holes.append(sec.bounds)
+		sec.intact=sec==bottom
+		sec.solid=timber.solids if sec.intact else []
+		broken+=1
+	skin="bark"
+	hit_tint=wall.to_html(false)
+	last_event="Пролом"
+	var side=face.cross(Vector3.UP)
+	_debris(p,side)
+	_burn(origin+face*5.6+side*2.7+Vector3.UP*1.08,side)
+	_burn(origin-side*5.2+Vector3.UP*.93,face)
+
 
 func set_lamps(level: float):
 	lamp_level = level
@@ -303,27 +335,20 @@ func _breach(hit: Dictionary,p: Vector3):
 					ledge[normal]=extent.get_center()[normal]
 					if cut==holes.front() and sign_v<0 or cut==holes.back() and sign_v>0:
 						edge.box(ledge,face.abs()*depth+side*across+Vector3.UP*.19,"2a2423")
-		for j in 38:
-			var a = j*TAU/38
-			var out = side*cos(a)+up*sin(a)
-			var q = mouth+out*opening*rng.randf_range(.89,1.14)
-			if q.y>extent.end.y+.35 or q[side.max_axis_index()]<extent.position[side.max_axis_index()] or q[side.max_axis_index()]>extent.end[side.max_axis_index()]: continue
-			if q.y<.3: continue
-			var size = Vector3.ONE*rng.randf_range(.67,1.56)
-			size[normal] = rng.randf_range(.69,2.1)
-			edge.box(q,size,["332722","49382f","231f1e","605247"][j%4],out*.4)
-			if j%4==0:
-				var prior=q
-				var heading=out
-				for k in 4:
-					heading=(heading+side*rng.randf_range(-.61,.61)+up*rng.randf_range(-.62,.62)).normalized()
-					var tip=prior+heading*rng.randf_range(.62,1.36)
-					if tip.y<.36 or tip.y>extent.end.y: break
-					edge.beam(prior,tip,.185-k*.036,"241f1c")
-					prior=tip
-			if j%3==0:
-				edge.beam(q,q+out*rng.randf_range(1.7,3.8)+side*.36,.16,"241f1c")
-				edge.beam(q,q-out*1.6+face*s*.9,.12,"493b31")
+		# Match the chipped cross section. Broken aggregate stays close to the torn wall.
+		for cut in holes:
+			for side_sign in [-1,1]:
+				var q=cut.get_center()+side*side_sign*(cut.size.dot(side)*.5)
+				q[normal]=mouth[normal]
+				if not extent.grow(.42).has_point(q) or q.y<.3: continue
+				for j in 3:
+					var v=q+up*rng.randf_range(-.48,.48)+side*rng.randf_range(-.24,.24)
+					var tint=["433d37","5a4d45","362f2b",hit_tint][rng.randi()%4]
+					edge.piece("chip",v,Vector3(.64,.86,.51)*rng.randf_range(.61,1.51),tint,Vector3(.47,j,.23))
+				if rng.randf()<.42:
+					var mid=q-side*side_sign*.53+face*s*.44
+					edge.beam(q,mid,.074,"513b33")
+					edge.beam(mid,mid-up*.63-side*side_sign*.27,.062,"45332f")
 	edge.bake()
 	_debris(p,side)
 	var base = p+face*.91+side*1.6
@@ -375,11 +400,12 @@ func _debris(p: Vector3,side: Vector3):
 				"brick":
 					if i%3: dim=Vector3(.67,.31,.4)
 					hue=["904d3b","854d3c","bda08a"][i%3]
-		var idx = rubble.box(at,dim,hue)
+		var shape="chip" if pit or skin=="stone" or (skin=="brick" and i%3==0) else "box"
+		var idx = rubble.piece(shape,at,dim,hue)
 		var vel = Vector3(rng.randf_range(-7,7),rng.randf_range(2,12),rng.randf_range(-7,7))+face*5.
 		vel=(vel+face*4.)/sqrt(mass)
 		if pit: vel = (at-p)*rng.randf_range(1.7,4.7)+Vector3.UP*rng.randf_range(7,14)
-		fragments.append({"node":rubble,"i":idx,"dim":dim,"p":at,"v":vel,"angle":Vector3.ZERO,"spin":vel*.39,"mass":mass,"age":.0,"floor":dim.y*.5+rng.randf_range(.19,.62)})
+		fragments.append({"node":rubble,"i":idx,"shape":shape,"dim":dim,"p":at,"v":vel,"angle":Vector3.ZERO,"spin":vel*.39,"mass":mass,"age":.0,"floor":dim.y*.5+rng.randf_range(.19,.62)})
 	rubble.bake()
 
 func _ground_hit(p: Vector3):
@@ -441,6 +467,26 @@ func fracture(p: Vector3):
 		skin=first[0]
 		hit_tint=parts[skin][first[1]][1].to_html(false)
 	opening={"bark":6.2,"brick":5.06,"zinc":5.76,"tower":5.46}.get(skin,5.38)
+	if hit.has("barn") and hit.holes.is_empty():
+		_timber(hit,p)
+		return
+	if hit.has("barn"):
+		# A second hit can remove surviving posts without rebuilding the original loft.
+		for ruin in collapses:
+			if ruin.solids!=hit.solid: continue
+			for i in range(hit.solid.size()-1,-1,-1):
+				var b=hit.solid[i]
+				if b.grow(2.6).has_point(p):
+					for j in ruin.parts.bark.size():
+						if ruin.parts.bark[j][0].origin.is_equal_approx(b.get_center()):
+							ruin.batches.bark.set_instance_transform(j,Transform3D(Basis.IDENTITY,Vector3.DOWN*50))
+					hit.solid.remove_at(i)
+					broken+=1
+			break
+		face=Vector3.BACK
+		_debris(p,Vector3.RIGHT)
+		last_event="Обрушение"
+		return
 	if hit.group>=0:
 		_breach(hit,p)
 		return
@@ -513,6 +559,10 @@ func _panels(dt):
 		batches[a.k].set_instance_transform(a.id,Transform3D(rot*a.tr.basis,pos))
 
 func tick(dt: float):
+	for ruin in collapses:
+		ruin.tick(dt)
+		fallout+=ruin.contacts
+		ruin.contacts=0
 	_panels(dt)
 	for fire in fires:
 		if is_instance_valid(fire): fire.tick(dt)
@@ -542,13 +592,16 @@ func tick(dt: float):
 			if r.age<2.8 and r.v.length_squared()>5. and r.age>.06:
 				var contact=sweep(r.p,next)
 				if contact.is_finite() and contact.distance_squared_to(r.p)>.000001:
-					var direction=(r.p-contact).normalized()
+					var direction=Vector3.ZERO
+					var major=r.v.abs().max_axis_index()
+					direction[major]=-signf(r.v[major])
 					next=contact+direction*.05
 					r.v=r.v.bounce(direction)*.29
 					r.spin*=.52
 			r.p=next
 			r.angle+=r.spin*step
-			var surface=_floor_height(r.p)+r.dim.y*.5
+			var span=(Basis.from_euler(r.angle)*Basis.from_scale(r.dim)).transposed().y.abs()
+			var surface=_floor_height(r.p)+(span.x+span.y+span.z)*.5
 			if site==4: surface+=hill_height(r.p.x,r.p.z)
 			if r.p.y<=surface:
 				r.p.y=surface
@@ -557,12 +610,15 @@ func tick(dt: float):
 				r.spin*=.25
 				r.angle.x=wrapf(r.angle.x,-PI*.5,PI*.5)*.24
 				r.angle.z=wrapf(r.angle.z,-PI*.5,PI*.5)*.24
+				var flat=(Basis.from_euler(r.angle)*Basis.from_scale(r.dim)).transposed().y.abs()
+				r.p.y+=(flat.x+flat.y+flat.z-span.x-span.y-span.z)*.5
 				if absf(r.v.y)<1.65 or r.age>5.:
 					fragments.remove_at(i)
 					break
-		r.node.batches.box.set_instance_transform(r.i,Transform3D(Basis.from_euler(r.angle)*Basis.from_scale(r.dim),r.p))
+		r.node.batches[r.get("shape","box")].set_instance_transform(r.i,Transform3D(Basis.from_euler(r.angle)*Basis.from_scale(r.dim),r.p))
 
 func restore():
+	collapses.clear()
 	loosened.clear()
 	fallout=0
 	for pit in craters: pit.rim.free()

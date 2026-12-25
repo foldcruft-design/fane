@@ -155,6 +155,9 @@ func _action(k: String):
 		"craft":
 			game.select((game.model+1)%4)
 			game.director.focus()
+		"pin0","pin1":
+			game.director.target=int(k.right(1))
+			game.director.focus()
 		"target":
 			game.director.target=1-game.director.target
 			game.director.overview=true
@@ -487,6 +490,29 @@ func _target_strip():
 	txt(Vector2(w*.5,49),"Ц Е Л Ь    /    0"+str(d.target+1),15,AQUA,true,true)
 	txt(Vector2(w*.5,79),d.SETS[game.site][d.target],23,PAPER,true,true)
 
+func _overview():
+	var d=game.director
+	draw_rect(Rect2(0,0,w,h),Color("08151d4c"))
+	for i in 2:
+		var position_on_map=game.camera.unproject_position(d.map_pin(i))
+		var active=d.target==i
+		var hue=ORANGE if active else PAPER
+		var label=d.SETS[game.site][i]
+		var width=maxf(158.,bold.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x+38.)
+		var box=Rect2(position_on_map-Vector2(width*.5,89.),Vector2(width,46.))
+		buttons["pin"+str(i)]=Rect2(box.position,Vector2(width,129.))
+		draw_line(position_on_map-Vector2(0,44),position_on_map,hue,3,true)
+		draw_circle(position_on_map,34,Color("071420ed"),true,-1.,true)
+		draw_arc(position_on_map,32,0.,TAU,52,hue,3,true)
+		if active:
+			draw_circle(position_on_map,25,hue,true,-1.,true)
+			draw_arc(position_on_map,38+sin(game.elapsed*4.)*2.,0.,TAU,50,Color("ffc052a8"),2,true)
+		txt(position_on_map+Vector2(0,8),"0"+str(i+1),22,INK if active else hue,true,true)
+		panel(box,hue if active else Color("101e29f5"),hue,10)
+		txt(box.get_center()+Vector2(0,7),label,20,INK if active else hue,true,true)
+	panel(Rect2(w*.5-195,h-262,390,51),Color("101c28ee"),EDGE,12)
+	txt(Vector2(w*.5,h-229),"Коснись метки, чтобы выбрать цель",19,PAPER,true,true)
+
 func _cabin():
 	var d=game.director
 	var y=h-156.
@@ -500,10 +526,10 @@ func _cabin():
 			draw_line(Vector2(edge+99*s,95),Vector2(edge+35*s,h*.53),Color("819393"),3,true)
 			for j in 3:
 				draw_line(Vector2(edge+(26+9*j)*s,y-41),Vector2(edge+(36+9*j)*s,y-22),ORANGE,4)
-	else: _mark(d.marker)
+	else: _overview()
 	_target_strip()
 	btn("atlas",Rect2(x,26,142,65),"К картам",false,21)
-	btn("preview",Rect2(right-206,26,204,65),"В кабину" if d.overview else "Осмотреть цель",false,20)
+	btn("preview",Rect2(right-206,26,204,65),"В кабину" if d.overview else "Карта целей",false,20)
 	polygon([[0,h],[0,y+25],[x+10,y-2],[x+span*.23,y-2],[x+span*.26,y-27],[x+span*.74,y-27],[x+span*.77,y-2],[right-12,y-2],[w,y+25],[w,h]],Color("101b25"))
 	draw_circle(Vector2(w*.5-122,y-5),5,Color("78e1be"))
 	txt(Vector2(w*.5+7,y),"СИМУЛЯТОР    /    ГОТОВО",16,Color("a7dccc"),true,true)

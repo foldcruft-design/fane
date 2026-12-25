@@ -315,6 +315,15 @@ func _cinema(g):
 	for site in 6:
 		if g.site!=site: g.ui._action("cabmap")
 		assert(site==g.site)
+		g.ui._action("preview")
+		assert(d.overview and g.camera.projection==Camera3D.PROJECTION_ORTHOGONAL)
+		await _controls(g)
+		for index in [1,0]:
+			var pin=g.camera.unproject_position(d.map_pin(index))
+			assert(g.ui.buttons["pin"+str(index)].has_point(pin))
+			g.ui._gesture(0,pin,true)
+			g.ui._gesture(0,pin,false)
+			assert(d.target==index and d.marker==d.MARKERS[site][index])
 		for choice in 2:
 			if choice!=d.target: g.ui._action("target")
 			for model in 4:
@@ -323,6 +332,7 @@ func _cinema(g):
 					d.focus()
 				var prior=g.sound.detonations
 				g.ui._action("go")
+				assert(g.camera.projection==Camera3D.PROJECTION_PERSPECTIVE)
 				g.step(.5)
 				assert(not d.fired and g.town.visible)
 				g.toggle_pause()

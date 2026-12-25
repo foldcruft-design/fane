@@ -57,6 +57,7 @@ func create(g):
 	cabin.hide()
 
 func leave():
+	game.camera.projection=Camera3D.PROJECTION_PERSPECTIVE
 	active=false
 	running=false
 	fired=false
@@ -82,15 +83,29 @@ func focus():
 	marker=MARKERS[game.site][target]
 	game.plane.transform=Transform3D(Basis.IDENTITY,game.START)
 	cabin.visible=not overview
+	game.camera.projection=Camera3D.PROJECTION_PERSPECTIVE
 	if overview:
-		game.camera.position=marker+Vector3(6,11,32)
-		game.camera.look_at(marker-Vector3.UP*2.)
-		game.camera.fov=52.
+		# Frame the two authored sets across the screen. Keep the bottom clear for the dashboard.
+		var a=map_pin(0)
+		var b=map_pin(1)
+		var right=(b-a).normalized()
+		var up=Vector3.UP.cross(right)
+		var height=maxf(148.,a.distance_to(b)*1.32)
+		var middle=(a+b)*.5-up*height*.07
+		game.camera.set_orthogonal(height,.115,1650.)
+		game.camera.position=middle+Vector3.UP*310.
+		game.camera.look_at(middle,up)
 		game.plane.hide()
 	else:
 		game.plane.show()
 		_inside(0.)
 	game.plane.animate(game.clock,false,false)
+
+func map_pin(index):
+	var p=MARKERS[game.site][index]
+	p.y=0.
+	p.z-=[[27.,27.],[15.,21.],[11.,11.],[27.,27.],[11.,11.],[27.,21.]][game.site][index]
+	return p
 
 func _inside(t):
 	var c=game.camera
@@ -99,6 +114,7 @@ func _inside(t):
 	c.fov=57.
 
 func start(again=false):
+	game.camera.projection=Camera3D.PROJECTION_PERSPECTIVE
 	game.ui.release_all()
 	game.district.restore()
 	game.plane.visible=true

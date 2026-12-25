@@ -12,7 +12,7 @@ var meshes := {}
 func _mesh(kind: String) -> Mesh:
 	var m: Mesh
 	match kind.trim_suffix("+"):
-		"shade","lamp","box","tower","brick","ground","stone","glass","water","sward","zinc","bark","slate": m = BoxMesh.new()
+		"province","shade","lamp","box","tower","brick","ground","stone","glass","water","sward","zinc","bark","slate": m = BoxMesh.new()
 		"leaf","pine","gable","saloon","canopy","chip":
 			m = preload("res://forms.gd").make(kind)
 		"dust","fire","flash": m = QuadMesh.new()
@@ -48,6 +48,7 @@ func _mesh(kind: String) -> Mesh:
 		car_paint.shader=preload("res://coach.gdshader")
 		car_paint.set_shader_parameter("window",kind=="canopy")
 		m.surface_set_material(0,car_paint)
+	if kind=="province": m.material=preload("res://relief.gd").outer
 	if kind=="shade":
 		var contact=ShaderMaterial.new()
 		contact.shader=preload("res://contact.gdshader")
@@ -99,7 +100,7 @@ func bake(shadows = true):
 			multi.set_instance_color(i, parts[kind][i][1])
 		var draw = MultiMeshInstance3D.new()
 		draw.multimesh = multi
-		if not shadows or kind.ends_with("+") or kind in ["ground","sward","water","shade"]:
+		if not shadows or kind.ends_with("+") or kind in ["ground","sward","water","shade","province"]:
 			draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(draw)
 		batches[kind] = multi

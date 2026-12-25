@@ -5,13 +5,14 @@ const WALL = ["a6a8a2","c0b9a2","777d82","b1886c","828f94"]
 const SHINGLE = ["763932","454e51","60443c","667271","80382e"]
 const BARK = "554636"
 var buckets = {}
+var frontier=preload("res://frontier.gd").new()
 
 func build(id: int):
 	site = id
 	rng.seed = 817+id
 	landscape = preload("res://geometry.gd").new()
 	add_child(landscape)
-	landscape.piece("water",Vector3(0,-5,0),Vector3(2500,7,2500),"366e86")
+	landscape.piece("water",Vector3(0,-5,0),Vector3(7450,7,7450),"366e86")
 	var hills = preload("res://ridges.gd").new()
 	add_child(hills)
 	hills.build(site)
@@ -25,6 +26,8 @@ func build(id: int):
 	_city_detail()
 	_finish()
 	_landmarks()
+	_finish()
+	frontier.build(self)
 	_finish()
 	bake()
 	landscape.bake()
@@ -702,7 +705,8 @@ func _crane(p):
 
 func hill_height(x,z):
 	var r=maxf(absf(x)-114.,0.)
-	return smoothstep(0,165,r)*(65.+34.*sin(z*.019+x*.011)+26.*sin(x*.046+z*.011))+r*.16
+	var falloff=(1.-smoothstep(530.,680.,absf(x)))*(1.-smoothstep(553.,650.,absf(z)))
+	return (smoothstep(0,165,r)*(65.+34.*sin(z*.019+x*.011)+26.*sin(x*.046+z*.011))+r*.16)*falloff
 
 func _valley():
 	ground(0,0,1310,1320,"596840")

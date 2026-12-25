@@ -157,6 +157,38 @@ func run(game,render: bool):
 		game.district.fracture(Vector3(0,12,-78.55))
 		for j in 290: game.district.tick(.022)
 		await _capture(game,"44-after")
+		game.ui.show()
+		game.load_site(1)
+		game.set_light(0)
+		game.lighting.mode=0
+		game.fighters=true
+		game.zone(1)
+		game.atlas()
+		await _capture(game,"45-district")
+		game.ui._action("sectors")
+		await _capture(game,"46-map")
+		game.ui._action("zone1")
+		game.arena()
+		for j in 35: game.step(.016)
+		await _capture(game,"47-arcade")
+		var a=game.arcade
+		a.tap(game.camera.unproject_position(a.actors[2].node.position))
+		for j in 22: game.step(.016)
+		await _capture(game,"48-coach")
+		a.tap(game.camera.unproject_position(a.actors[1].node.position))
+		for j in 27: game.step(.016)
+		await _capture(game,"49-sky")
+		a.elapsed=74.99
+		game.step(.02)
+		await _capture(game,"50-record")
+		game.deck()
+		game.launch()
+		for j in 39: game.step(.016)
+		await _capture(game,"51-sortie")
+		game.load_site(5)
+		game.zone(2)
+		game.atlas()
+		await _capture(game,"52-island")
 		game.sound.quiet()
 		await game.get_tree().create_timer(.22).timeout
 		game.get_tree().quit()
@@ -275,6 +307,7 @@ func run(game,render: bool):
 	await _world(game)
 	await _cinema(game)
 	await _audio(game)
+	await _arcade(game)
 	game.sound.quiet()
 	await game.get_tree().create_timer(.31).timeout
 	print("FLIGHT TEST PASSED")
@@ -488,3 +521,108 @@ func _audio(g):
 	AudioServer.remove_bus_effect(bus,AudioServer.get_bus_effect_count(bus)-1)
 	g.sound.quiet()
 	print("AUDIO TEST PASSED")
+
+func _arcade(g):
+	var ui=g.ui
+	var a=g.arcade
+	var ft=preload("res://frontier.gd")
+	for i in 6:
+		g.load_site(i)
+		g.atlas()
+		assert(g.district.frontier.plots.size()==128)
+		assert(g.district.frontier.stops.size()==8)
+		for j in range(1,9):
+			g.zone(j)
+			assert(ft.sector(g.takeoff())==j and ft.sector(g.camera.position)==j)
+			assert(g.district.sweep(g.takeoff(),g.takeoff()+Vector3.FORWARD*23.)==Vector3.INF)
+			g.arena()
+			assert(ft.sector(g.camera.position)==j)
+			g.step(.03)
+			g.atlas()
+		g.district.fracture(ft.anchor(1)+Vector3(-204,.64,227))
+		assert(g.district.craters.size()==1)
+		# Force a reproducible head-on contact in a normally diverging debris ring.
+		var left=g.district.fragments[0]
+		var right=g.district.fragments[1]
+		left.p=ft.anchor(1)+Vector3(-204,8,227)
+		right.p=left.p+Vector3.RIGHT*.16
+		left.v=Vector3.RIGHT*2.
+		right.v=Vector3.LEFT*2.
+		g.step(.01)
+		assert(left.v.x<right.v.x)
+		for j in 50: g.step(.02)
+		print("Outer map ",i," contacts ",g.district.debris_impacts)
+		assert(g.district.debris_impacts>0)
+		g.district.restore()
+	await _controls(g)
+	ui._action("sectors")
+	await _controls(g)
+	assert(ui.buttons.has("zone8"))
+	ui._action("zone2")
+	g.tour()
+	assert(ft.sector(g.tourist)==2)
+	await _controls(g)
+	g.deck()
+	await _controls(g)
+	g.launch()
+	assert(g.plane.position==g.takeoff() and a.actors.size()==1)
+	g.atlas()
+	ui._action("arena")
+	await _controls(g)
+	assert(a.actors.size()==3 and not g.fighters)
+	for actor in a.actors: assert(not actor.air)
+	var at=g.camera.unproject_position(a.actors[0].node.position)
+	assert(Rect2(Vector2.ZERO,ui.size).has_point(at))
+	ui._gesture(11,at,true)
+	ui._gesture(11,at,false)
+	assert(a.buses==1 and a.score==100 and a.effects==1)
+	assert(a.remains[0].bodies.size()==32)
+	a.tap(at)
+	assert(a.buses==1 and a.misses==1)
+	for i in 145: g.step(.025)
+	assert(a.remains[0].hits>0)
+	for body in a.remains[0].bodies: assert(body.p.is_finite() and body.v.is_finite())
+	print("Coach ground contacts ",a.remains[0].hits," pairs ",a.remains[0].contact_pairs)
+	ui._action("atlas")
+	assert(not a.running and a.remains.is_empty() and not a.rush.playing)
+	ui._action("fighters")
+	ui._action("arena")
+	await _controls(g)
+	assert(a.actors.size()==4 and a.actors[0].air)
+	ui._action("pause")
+	g.step(.15)
+	assert(a.elapsed==0.)
+	ui._action("pause")
+	# Drive the round exclusively through visible gameplay touch points.
+	for frame in 940:
+		g.step(.035)
+		if a.wave>=3: break
+		for actor in a.actors:
+			var p=g.camera.unproject_position(actor.node.position)
+			if not Rect2(40,100,ui.w-80,ui.h-110).has_point(p): continue
+			if a.charge>=1.:
+				ui._gesture(12,p,true)
+				ui._gesture(12,p,false)
+				break
+	assert(a.wave>=3 and a.jets>=5 and a.buses>=4 and a.peak>=2)
+	assert(a.actors[0].life==2 and a.remains.size()<=7)
+	a.elapsed=74.99
+	g.step(.02)
+	await _controls(g)
+	assert(a.over and a.best==a.score and g.records[11]==a.score and g.records[10]==0)
+	var temp="user://smoke-%d.cfg"%Time.get_ticks_usec()
+	g.save_options(temp)
+	g.records[11]=0
+	g.fighters=false
+	g._load_options(temp)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
+	assert(g.fighters and g.records[11]==a.score)
+	ui._action("arena")
+	assert(a.score==0 and a.best>0 and not a.over)
+	g.deck()
+	g.launch()
+	g.step(.025)
+	assert(a.flying and a.actors.size()==2)
+	g.atlas()
+	assert(not a.running and a.actors.is_empty())
+	print("48 OUTER DISTRICTS AND ARCADE PASSED")

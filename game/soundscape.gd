@@ -148,7 +148,7 @@ func enter_flight():
 	motor.pitch_scale=.72
 	motor.volume_db=-28.
 	motor.play()
-	cue("lift",game.START)
+	cue("lift",game.START if game.director.active else game.takeoff())
 
 func reset_engine():
 	queue.clear()
@@ -211,3 +211,10 @@ func power(dt,paused):
 	motor.pitch_scale=lerpf(motor.pitch_scale,rate,1.-exp(-dt*9.))
 	engine_level=lerpf(engine_level,strength,1.-exp(-dt*12.))
 	motor.volume_db=linear_to_db(maxf(.001,engine_level))
+
+func arcade_hit(p,air):
+	blast.pitch_scale=1.23 if air else .92
+	blast.volume_db=-4.
+	blast.play()
+	duck=.81
+	cue("clatter" if air else "shatter",p)

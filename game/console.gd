@@ -15,6 +15,10 @@ const SETTINGS=["Низкая","Средняя","Высокая","Ультра"]
 const TAGS=["Аэродром","Город","Пригород","Промзона","Горы","Порт"]
 const NAMES_MAP=["Взлётная полоса","Новый Север","Берёзовый лог","Литейная","Высокий перевал","Мыс Сосновый"]
 const INFORMATION=["Арочные ангары  /  Диспетчерская","Деловой центр  /  Речной парк","Сады  /  Ветряные мельницы","Железная дорога  /  Цеха","Серпантин  /  Сосновая долина","Контейнерный порт  /  Набережная"]
+const Frontier=preload("res://frontier.gd")
+var choosing=false
+var joy_travel=0.
+var look_travel=0.
 var page=0
 var press=Vector2.ZERO
 var moved=.0
@@ -56,6 +60,7 @@ func release_all():
 func _gesture(id: int,p: Vector2, down: bool):
 	if not down:
 		if id==joy_id:
+			if joy_travel<11. and game.arcade.flying: game.arcade.tap(p)
 			joy_id = -99
 			game.aim = Vector2.ZERO
 		if id==orbit_id:
@@ -65,6 +70,7 @@ func _gesture(id: int,p: Vector2, down: bool):
 				_action("region"+str(posmod(game.site+int(signf(press.x-p.x)),6)))
 			orbit_id=-99
 		if id==look_id:
+			if look_travel<11. and game.arcade.flying: game.arcade.tap(p)
 			look_id = -99
 			game.look_goal = Vector2.ZERO
 		if contacts.has(id):
@@ -81,8 +87,14 @@ func _gesture(id: int,p: Vector2, down: bool):
 			held[k]=id
 			queue_redraw()
 			return
+	if choosing: return
+	if game.phase==game.Phase.ARCADE:
+		game.arcade.tap(p)
+		queue_redraw()
+		return
 	if game.phase in [game.Phase.FLIGHT,game.Phase.TOUR] and (w-p.x if game.left_hand else p.x)<w*.51 and p.y>h*.25 and joy_id == -99:
 		joy_id = id
+		joy_travel=0.
 		touch_origin=p
 		stick = p.clamp(Vector2(left+76,h*.32),Vector2(right-76,h-85))
 		game.aim = Vector2.ZERO
@@ -95,9 +107,12 @@ func _gesture(id: int,p: Vector2, down: bool):
 		moved=0.
 	elif game.phase in [game.Phase.FLIGHT,game.Phase.TOUR] and look_id==-99:
 		look_id = id
+		look_travel=0.
 
 func _drag(id: int,p: Vector2,relative: Vector2):
+	if id==look_id: look_travel+=relative.length()
 	if id==joy_id:
+		joy_travel+=relative.length()
 		# Let the base follow a long swipe so a short reverse movement releases the turn.
 		touch_origin = p-(p-touch_origin).limit_length(94)
 		stick=touch_origin.clamp(Vector2(left+76,h*.32),Vector2(right-76,h-85))
@@ -136,6 +151,9 @@ func _input(e):
 
 func _action(k: String):
 	game.sound.click.play()
+	if k.begins_with("zone"):
+		game.zone(k.right(1).to_int())
+		return
 	if k.begins_with("region"):
 		var id=k.trim_prefix("region").to_int()
 		if game.site!=id:
@@ -151,6 +169,11 @@ func _action(k: String):
 		queue_redraw()
 		return
 	match k:
+		"arena": game.arena()
+		"sectors":
+			release_all()
+			choosing=not choosing
+		"fighters": game.fighters=not game.fighters
 		"sim": game.cockpit()
 		"cabmap","cabprev":
 			game.load_site(posmod(game.site+(1 if k=="cabmap" else -1),6))
@@ -265,7 +288,11 @@ func _draw():
 		inset = maxf(safe.position.x,screen.x-safe.end.x)*w/screen.x
 	left = maxf(inset,22)+12
 	right = w-left
+	if choosing:
+		_sectors()
+		return
 	match game.phase:
+		game.Phase.ARCADE: _arcade()
 		game.Phase.CAB: _cabin()
 		game.Phase.CINEMA: _cinema()
 		game.Phase.ATLAS: _atlas()
@@ -282,7 +309,7 @@ func _draw():
 				btn("pause",Rect2(right-213,33,213,74),"Закрыть повтор",false,21)
 			else: _results()
 
-	if game.stats and game.phase!=game.Phase.IMPACT and not game.director.active and game.phase not in [game.Phase.SETUP,game.Phase.PAUSED,game.Phase.ATLAS,game.Phase.DECK]:
+	if game.stats and game.phase!=game.Phase.IMPACT and not game.director.active and game.phase not in [game.Phase.SETUP,game.Phase.PAUSED,game.Phase.ATLAS,game.Phase.DECK,game.Phase.ARCADE]:
 		panel(Rect2(w*.5-156,15,312,41),Color("0b1720da"))
 		txt(Vector2(w*.5,42),game.frame_stats,17,PAPER,false,true)
 	if game.fade>0. and not game.testing: draw_rect(Rect2(0,0,w,h),Color(.045,.082,.098,game.fade*1.91))
@@ -301,7 +328,7 @@ func _deck():
 		draw_line(Vector2(w*side+sign_x*42,90),Vector2(w*side+sign_x*38,110),AQUA,3,true)
 	polygon([[margin+4,58],[margin+23,20],[margin+43,58],[margin+23,47]],ORANGE)
 	txt(Vector2(margin+60,56),"IMPACT",36,PAPER,true)
-	txt(Vector2(margin+223,53),"С Е В Е Р   /   07",16,MUTED,true)
+	txt(Vector2(margin+223,53),"С Е В Е Р   /   08",16,MUTED,true)
 	btn("time",Rect2(w-margin-374,10,153,64),TIMES[game.lighting.style],false,22)
 	btn("setup",Rect2(w-margin-207,10,207,64),"Настройки",false,22)
 	panel(Rect2(margin+30,128,321,135),Color("0e171cec"),Color("838a8550"),9)
@@ -319,6 +346,8 @@ func _deck():
 		var c = r.get_center()
 		_glyph(c+Vector2(0,-16),i,AQUA if selected else MUTED)
 		txt(c+Vector2(0,37),NAMES[i],19 if slot>=134 else 16,AQUA if selected else PAPER,true,true)
+	btn("sectors",Rect2(margin+30,273,321,57),_district_title(),false,19)
+	_switch(margin+30,340,321)
 	var area = Rect2(margin+span*.523+15,y+17,span*.255-24,114)
 	buttons["map"] = area
 	panel(area,PANEL.lightened(.07 if held.has("map") else .0),EDGE,11)
@@ -341,6 +370,10 @@ func _glyph(c: Vector2,i: int,color: Color):
 		if i==2: draw_rect(Rect2(c.x-6,c.y+2,12,16),color)
 
 func _flight():
+	_map_cell(game.plane.position)
+	if game.arcade.running:
+		_mark_actors()
+		_score(w*.5-140,67)
 	panel(Rect2(left,23,262,74),Color("0d1925ec"),EDGE)
 	txt(Vector2(left+22,53),NAMES[game.model],20,AQUA,true)
 	txt(Vector2(left+22,80),"%04d м     %03d км/ч"%[game.distance,game.speed*3.6],19,PAPER,true)
@@ -365,7 +398,7 @@ func _flight():
 	btn("boost",Rect2(left if game.left_hand else right-180,h-177,180,135),"ФОРСАЖ",true,24)
 	panel(Rect2(w*.5-108,h-78,216,54),Color("0d1925cb"))
 	txt(Vector2(w*.5,h-42),"ВЫСОТА   %03d м"%game.plane.position.y,20,PAPER,true,true)
-	if maxf(absf(game.plane.position.x),absf(game.plane.position.z))>525 or game.plane.position.y>305:
+	if maxf(absf(game.plane.position.x),absf(game.plane.position.z))>1840 or game.plane.position.y>305:
 		panel(Rect2(w*.5-208,110,416,58),INK)
 		txt(Vector2(w*.5,148),"Край карты. Поверни обратно",22,SUN,true,true)
 
@@ -398,12 +431,15 @@ func _atlas():
 		var p=logo+Vector2(i*13,10 if i==1 else 0)
 		draw_colored_polygon(PackedVector2Array([p+Vector2(0,11),p+Vector2(11,0),p+Vector2(11,32),p+Vector2(0,43)]),ORANGE)
 	txt(logo+Vector2(58,32),"IMPACT",34,PAPER,true)
-	txt(logo+Vector2(218,30),"С Е В Е Р   /   07",17,PAPER,true)
+	txt(logo+Vector2(218,30),"С Е В Е Р   /   08",17,PAPER,true)
 	btn("time",Rect2(w-x-452,23,132,59),TIMES[game.lighting.style],false,20)
 	btn("weather",Rect2(w-x-309,23,133,59),CLIMATE[game.lighting.mode],false,20)
 	btn("setup",Rect2(w-x-165,23,165,59),"Настройки",false,20)
 	panel(Rect2(x,y-204,192,42),Color("152633ed"),EDGE,8)
 	txt(Vector2(x+19,y-175),"ЛОКАЦИЯ   0%d   /   06"%(game.site+1),17,ORANGE,true)
+	btn("sectors",Rect2(x+206,y-213,341,59),_district_title(),false,20)
+	_switch(w-x-308,y-188,308)
+	btn("arena",Rect2(w-x-308,y-120,308,74),"Аркада   /   75 с",true,24)
 	var name=NAMES_MAP[game.site]
 	txt(Vector2(x,y-94)+Vector2(1,3),name,52,Color(.01,.04,.07,.54),true)
 	txt(Vector2(x,y-94),name,52,PAPER,true)
@@ -421,6 +457,8 @@ func _atlas():
 		btn(["tour","lab","deck","sim"][i],Rect2(x+i*(slot+12),y+52,slot,61),["Прогулка","Мастерская","К полёту","Симулятор"][i],i==3,22)
 
 func _tour():
+	_map_cell(game.tourist)
+	btn("sectors",Rect2(left+151,24,314,66),_district_title(),false,19)
 	btn("atlas",Rect2(left,24,139,66),"Карты",false,22)
 	btn("level",Rect2(right-301,24,175,66),["Улица","С высоты","Панорама"][game.horizon],false,21)
 	btn("pause",Rect2(right-114,24,114,66),"Пауза",false,21)
@@ -600,3 +638,112 @@ func _aftermath():
 	var slot=(right-left-30.)/4.
 	for i in 4:
 		btn(["atlas","sim","repeat","go"][i],Rect2(left+i*(slot+10),h-100,slot,74),["Карты","В кабину","Повтор","Ещё пуск"][i],i==3,21)
+
+func _switch(x,y,width):
+	btn("fighters",Rect2(x,y,width,58),"")
+	var col=Color("69e5cf") if game.fighters else MUTED
+	txt(Vector2(x+19,y+36),"Истребители",21,PAPER,true)
+	panel(Rect2(x+width-77,y+14,58,30),col,Color.TRANSPARENT,15)
+	draw_circle(Vector2(x+width-(34 if game.fighters else 62),y+29),11,INK,true,-1.,true)
+
+func _district_title():
+	return "Район   /   "+Frontier.NAMES[game.site][game.sector]+"   ›"
+
+func _sectors():
+	draw_rect(Rect2(0,0,w,h),Color("061422b7"))
+	var x=w*.5-437.
+	var y=h*.5-247.
+	panel(Rect2(x,y,874,494),Color("10202bf8"),EDGE,22)
+	txt(Vector2(x+29,y+55),TAGS[game.site]+"   /   Районы",31,PAPER,true)
+	btn("sectors",Rect2(x+696,y+18,148,55),"Назад",false,20)
+	var headings=["Центр","Север","Северо-восток","Восток","Юго-восток","Юг","Юго-запад","Запад","Северо-запад"]
+	for i in 9:
+		var offset=Vector2(Frontier.DIRS[i])
+		var p=Vector2(x+437,y+256)+offset*Vector2(276,112)
+		var r=Rect2(p-Vector2(132,50),Vector2(264,100))
+		buttons["zone"+str(i)]=r
+		var sel=game.sector==i
+		panel(r,Color("3c3628") if sel else PANEL,ORANGE if sel else EDGE,12)
+		txt(p+Vector2(0,-12),headings[i].to_upper(),15,ORANGE if sel else MUTED,true,true)
+		txt(p+Vector2(0,22),Frontier.NAMES[game.site][i],21,PAPER,true,true)
+	txt(Vector2(x+437,y+462),"Старт прогулки и полёта   ·   Аркада в центре использует северную площадку",18,MUTED,false,true)
+
+func _map_cell(pos):
+	var base=Vector2(left+42,148)
+	panel(Rect2(base-Vector2(42,42),Vector2(84,84)),Color("0d1925ce"),EDGE,12)
+	for i in 9:
+		var p=base+Vector2(Frontier.DIRS[i])*23.
+		draw_rect(Rect2(p-Vector2(10,10),Vector2(20,20)),Color("865d32") if i==Frontier.sector(pos) else Color("374653"))
+	var centre=base+Vector2(pos.x,pos.z)*23./Frontier.GAP
+	var heading=-game.camera.basis.z
+	var f=Vector2(heading.x,heading.z).normalized()
+	draw_colored_polygon(PackedVector2Array([centre+f*10.,centre-f*6.+f.orthogonal()*5.,centre-f*6.-f.orthogonal()*5.]),PAPER)
+
+func _mark_actors():
+	var a=game.arcade
+	for actor in a.actors:
+		if not a.can_play(actor): continue
+		var p=game.camera.unproject_position(actor.node.position)
+		if not Rect2(-20,-20,w+40,h+40).has_point(p): continue
+		var tint=Color("ff765c") if actor.air else Color("ffe292")
+		var d=game.camera.position.distance_to(actor.node.position)
+		var radius=clampf(h*3.75/maxf(1.,d)/tan(deg_to_rad(game.camera.fov)*.5),39.,w*.19)
+		var height=radius*(.47 if actor.air else .32)
+		for s in [-1,1]:
+			for t in [-1,1]:
+				var c=p+Vector2(radius*s,height*t)
+				var line=PackedVector2Array([c-Vector2(12*s,0),c,c-Vector2(0,10*t)])
+				draw_polyline(line,Color("101c29aa"),5,true)
+				draw_polyline(line,tint,2.4,true)
+		if actor.life>1:
+			for s in [-1,1]: draw_rect(Rect2(p+Vector2(s*10-8,-height-9),Vector2(16,5)),tint)
+	for shot in a.tracks:
+		var f=shot.age/.23
+		var col=Color("fce492") if shot.hit else Color("f76348")
+		col.a=1.-f
+		draw_arc(shot.point,18.+f*49.,.0,TAU,36,col,4.,true)
+		if not shot.hit:
+			for s in [-1,1]:
+				var v=Vector2(s*9,9)
+				draw_line(shot.point-v,shot.point+v,col,3.,true)
+	if a.elapsed-a.last_hit<.82:
+		var p=a.score_point-Vector2(0,44+78*(a.elapsed-a.last_hit))
+		txt(p+Vector2(2,3),"+"+str(a.points),34,INK,true,true)
+		txt(p,"+"+str(a.points),34,ORANGE,true,true)
+
+func _score(x,y):
+	var a=game.arcade
+	panel(Rect2(x,y,280,71),Color("0a1a28e6"),EDGE,12)
+	txt(Vector2(x+19,y+36),"%06d"%a.score,29,PAPER,true)
+	txt(Vector2(x+248,y+34),"×%d"%maxi(a.chain,1),24,AQUA,true,true)
+	for j in 6:
+		var r=Rect2(x+18+j*41,y+50,37,8)
+		draw_rect(r,EDGE)
+		r.size.x*=clampf(a.charge-j,0.,1.)
+		draw_rect(r,Color("6fe8ce"))
+
+func _arcade():
+	var a=game.arcade
+	if a.over:
+		draw_rect(Rect2(0,0,w,h),Color("08131f87"))
+		var p=Vector2(w*.5,h*.5)
+		panel(Rect2(p-Vector2(375,216),Vector2(750,432)),Color("0c1a26f6"),EDGE,25)
+		txt(p+Vector2(0,-157),"НОВЫЙ РЕКОРД" if a.broken_record else "РАУНД ЗАВЕРШЁН",24,ORANGE,true,true)
+		txt(p+Vector2(0,-66),"%06d"%a.score,73,PAPER,true,true)
+		txt(p+Vector2(0,-17),"Рекорд карты   %d    /    Волна  %02d    /    Серия  ×%d"%[a.best,a.wave,a.peak],20,MUTED,true,true)
+		txt(p+Vector2(0,55),"Истребители   %d      Автобусы   %d      Промахи   %d"%[a.jets,a.buses,a.misses],22,PAPER,true,true)
+		btn("atlas",Rect2(p+Vector2(-342,104),Vector2(333,80)),"К картам",false,23)
+		btn("arena",Rect2(p+Vector2(9,104),Vector2(333,80)),"Ещё раунд",true,23)
+		return
+	_mark_actors()
+	_score(left,22)
+	panel(Rect2(w*.5-147,22,294,71),Color("0a1a28e6"),EDGE)
+	var remain=ceili(a.LENGTH-a.elapsed)
+	txt(Vector2(w*.5-124,66),"ВОЛНА  %02d"%a.wave,20,MUTED,true)
+	txt(Vector2(w*.5+63,68),"%02d:%02d"%[int(remain/60.),remain%60],29,ORANGE if remain<10 else PAPER,true,true)
+	btn("atlas",Rect2(right-288,22,137,71),"Карты",false,21)
+	btn("pause",Rect2(right-138,22,138,71),"Пауза",false,21)
+	if a.elapsed-a.switch_time<1.24 or a.elapsed<4.2:
+		var help=a.notice if a.wave>1 or a.refill>0. else ("Касайся истребителей и пустых автобусов" if game.fighters else "Касайся пустых автобусов на площадке")
+		panel(Rect2(w*.5-286,h-65,572,48),Color("0b182ae3"))
+		txt(Vector2(w*.5,h-33),help,20,PAPER,true,true)

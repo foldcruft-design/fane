@@ -16,7 +16,7 @@ func build(site: int):
 			var current = PackedVector3Array()
 			for i in COUNT+1:
 				var angle = TAU*(i%COUNT)/COUNT
-				var radius = 718+row*268+ring*15
+				var radius = (2140+row*336+ring*19)/maxf(absf(sin(angle)),absf(cos(angle)))
 				var x = cos(angle)*radius
 				var z = sin(angle)*radius
 				var offset = noise.get_noise_2d(x*.7,z*.7)
@@ -25,6 +25,7 @@ func build(site: int):
 				var fold = 1.-absf(noise.get_noise_2d(x*1.6,z*1.6))
 				var y = -34+smoothstep(.0,spine,ring)*(94+row*109+offset*146+rough*39+fold*68)
 				y-=maxf(.0,ring-spine)*13.
+				y*=2.38
 				if site==2: y *= .54
 				if site==4: y *= 1.24
 				current.append(Vector3(x,y,z))

@@ -414,7 +414,7 @@ func _ground_hit(p: Vector3):
 		last_event="Склон"
 		return
 	var solid = false
-	for k in ["ground","sward"]:
+	for k in ["ground","sward","province"]:
 		for item in landscape.parts.get(k,[]):
 			if (item[0]*AABB(-Vector3.ONE*.5,Vector3.ONE)).grow(.04).has_point(at):
 				solid=true
@@ -445,7 +445,7 @@ func _cut_terrain():
 	var cuts = []
 	for pit in craters:
 		cuts.append_array(Breach.channel(pit.at,1,10.,4.47))
-	for k in ["ground","sward","box","box+"]:
+	for k in ["ground","sward","province","box","box+"]:
 		var list = landscape.parts.get(k,[])
 		for i in list.size():
 			if list[i][0].origin.y>1.3: continue
@@ -558,6 +558,51 @@ func _panels(dt):
 			rot=Basis(a.axis,PI*.5)
 		batches[a.k].set_instance_transform(a.id,Transform3D(rot*a.tr.basis,pos))
 
+var debris_impacts=0
+
+# Local broad phase. Each pair is resolved once, even on a dense facade break.
+func _debris_contacts():
+	var cells={}
+	for r in fragments:
+		if r.age>2.65: continue
+		var cell=Vector3i((r.p/2.).floor())
+		var rad=clampf(r.dim.length()*.235,.13,.98)
+		var inv=1./maxf(.23,r.get("mass",1.))
+		var possible=[]
+		# Only neighbour cells touched by the bounding sphere can contribute.
+		var lo=Vector3i(((r.p-Vector3.ONE*(rad+.98))*.5).floor())
+		var hi=Vector3i(((r.p+Vector3.ONE*(rad+.98))*.5).floor())
+		for x in range(lo.x,hi.x+1):
+			for y in range(lo.y,hi.y+1):
+				for z in range(lo.z,hi.z+1):
+					var key=Vector3i(x,y,z)
+					if cells.has(key): possible.append_array(cells[key])
+		for other in possible:
+			var diff=r.p-other.p
+			var reach=rad+other.radius
+			if diff.length_squared()>=reach*reach: continue
+			var n=diff.normalized() if diff.length_squared()>.00001 else Vector3.UP
+			var gap=reach-diff.length()
+			var relative=r.v-other.v
+			var approach=relative.dot(n)
+			var total=inv+other.inv
+			var correction=n*minf(gap*.42,.16)/total
+			r.p+=correction*inv
+			other.p-=correction*other.inv
+			if approach>=0.: continue
+			var tangent=(relative-n*approach).limit_length(-approach*.48)
+			var impulse=(-1.21*approach*n-tangent*.6)/total
+			r.v+=impulse*inv
+			other.v-=impulse*other.inv
+			var torque=n.cross(tangent)*.18
+			r.spin+=torque
+			other.spin+=torque
+			debris_impacts+=1
+		r.inv=inv
+		r.radius=rad
+		if not cells.has(cell): cells[cell]=[]
+		cells[cell].append(r)
+
 func tick(dt: float):
 	for ruin in collapses:
 		ruin.tick(dt)
@@ -578,6 +623,7 @@ func tick(dt: float):
 			falling.remove_at(i)
 		else:
 			_move(f.sec,f.p,Basis.from_euler(f.angle),1.)
+	if fragments.size()>1: _debris_contacts()
 	for i in range(fragments.size()-1,-1,-1):
 		var r = fragments[i]
 		r.age += dt
@@ -618,6 +664,7 @@ func tick(dt: float):
 		r.node.batches[r.get("shape","box")].set_instance_transform(r.i,Transform3D(Basis.from_euler(r.angle)*Basis.from_scale(r.dim),r.p))
 
 func restore():
+	debris_impacts=0
 	collapses.clear()
 	loosened.clear()
 	fallout=0

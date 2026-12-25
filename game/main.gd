@@ -3,7 +3,12 @@ const Craft = preload("res://craft.gd")
 const District = preload("res://places.gd")
 const Burst = preload("res://burst.gd")
 const Console = preload("res://console.gd")
-enum Phase { DECK, FLIGHT, IMPACT, PAUSED, SETUP, ATLAS, TOUR, LAB, CAB, CINEMA }
+enum Phase { DECK, FLIGHT, IMPACT, PAUSED, SETUP, ATLAS, TOUR, LAB, CAB, CINEMA, ARCADE }
+const Frontier=preload("res://frontier.gd")
+var arcade=preload("res://arcade.gd").new()
+var fighters=false
+var records=[0,0,0,0,0,0,0,0,0,0,0,0]
+var sector=0
 var director=preload("res://director.gd").new()
 const START = Vector3(0,12,215)
 var phase := Phase.DECK
@@ -106,11 +111,13 @@ func _ready():
 	director.create(self)
 	add_child(sound)
 	sound.init(self)
+	add_child(arcade)
+	arcade.init(self)
 	add_child(wake)
 	add_child(deck_platform)
 	_make_display()
 	camera.near = .115
-	camera.far = 1650
+	camera.far = 4440
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	shadow = MeshInstance3D.new()
 	shadow.mesh = PlaneMesh.new()
@@ -155,9 +162,14 @@ func _make_display():
 	deck_platform.bake()
 	for child in deck_platform.get_children(): child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-func _load_options():
+func _load_options(path="user://hangar.cfg"):
 	var config = ConfigFile.new()
-	if config.load("user://hangar.cfg") != OK: return
+	if config.load(path) != OK: return
+	fighters=config.get_value("game","fighters",false)
+	var saved=config.get_value("game","records",[])
+	if saved is Array and saved.size()==records.size():
+		for i in saved.size():
+			if saved[i] is int: records[i]=maxi(0,saved[i])
 	model = clampi(config.get_value("game","craft",0),0,3)
 	site = clampi(config.get_value("game","site",1),0,5)
 	quality=clampi(config.get_value("game","detail",2),0,3)
@@ -175,12 +187,12 @@ func _load_options():
 	assist = config.get_value("game","assist",true)
 	lighting.arrange(clampi(config.get_value("game","light",0),0,3),true)
 
-func save_options():
-	if testing: return
+func save_options(path="user://hangar.cfg"):
+	if testing and path=="user://hangar.cfg": return
 	var config = ConfigFile.new()
-	for item in [["volume",sound.volumes],["stats",stats],["detail",quality],["weather",lighting.mode],["cycle",lighting.cycle],["assist",assist],["left",left_hand],["shake",shake],["craft",model],["site",site],["sense",sensitivity],["view",view],["high",high],["invert",invert],["light",lighting.style]]:
+	for item in [["fighters",fighters],["records",records],["volume",sound.volumes],["stats",stats],["detail",quality],["weather",lighting.mode],["cycle",lighting.cycle],["assist",assist],["left",left_hand],["shake",shake],["craft",model],["site",site],["sense",sensitivity],["view",view],["high",high],["invert",invert],["light",lighting.style]]:
 		config.set_value("game",item[0],item[1])
-	config.save("user://hangar.cfg")
+	config.save(path)
 
 func apply_quality():
 	high=quality>=2
@@ -194,6 +206,9 @@ func apply_quality():
 	lighting.sun.directional_shadow_max_distance=[50,94,168,230][quality]
 
 func load_site(id: int):
+	arcade.clear()
+	sector=0
+	ui.choosing=false
 	sound.clear_street()
 	for node in [town,detail,district]:
 		if is_instance_valid(node): node.free()
@@ -221,7 +236,27 @@ func cockpit():
 	_clear_mode()
 	director.prepare()
 
+func arena():
+	_clear_mode()
+	phase=Phase.ARCADE
+	elapsed=0.
+	arcade.start()
+	ui.queue_redraw()
+
+func takeoff():
+	return START if sector==0 else Frontier.anchor(sector)+Vector3(0,18,438)
+
+func zone(id):
+	sector=clampi(id,0,8)
+	ui.choosing=false
+	if phase==Phase.DECK: _deck_pose()
+	elif phase==Phase.ATLAS: _panorama()
+	elif phase==Phase.TOUR: tour()
+	ui.queue_redraw()
+
 func _clear_mode():
+	ui.choosing=false
+	arcade.clear()
 	reset_view()
 	director.leave()
 	sound.reset_engine()
@@ -249,6 +284,12 @@ func atlas():
 	ui.queue_redraw()
 
 func _panorama():
+	if sector!=0:
+		var centre=Frontier.anchor(sector)
+		camera.position=centre+Vector3(118+sin(elapsed*.14)*12.,126.,248.)
+		camera.look_at(centre+Vector3(-42,14,-38))
+		camera.fov=55.
+		return
 	var corners=[Vector3(-37,33,258),Vector3(-6,43,219),Vector3(-12,26,256),Vector3(-98,36,202),Vector3(7,56,211),Vector3(199,46,235)]
 	var targets=[Vector3(57,6,59),Vector3(64,26,-51),Vector3(27,8,120),Vector3(-105,18,18),Vector3(98,41,30),Vector3(115,13,13)]
 	camera.position=corners[site]+Vector3(sin(elapsed*.12)*4.,cos(elapsed*.1),0.)
@@ -264,6 +305,11 @@ func tour():
 	gaze=Vector2(-.34,-.075)
 	vision=gaze
 	horizon=0
+	if sector!=0:
+		tourist=Frontier.anchor(sector)+Vector3(29,94,226)
+		horizon=2
+		gaze=Vector2(.1,-.44)
+		vision=gaze
 	_explore(0.)
 	ui.queue_redraw()
 
@@ -272,9 +318,9 @@ func _explore(dt):
 	var keys=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
 	var axis=(keys+aim).limit_length()
 	var move=Vector3(axis.x,0,axis.y).rotated(Vector3.UP,vision.x)
-	var dest=tourist+move*dt*[7.,23.,49.][horizon]
-	dest.x=clampf(dest.x,-473,473)
-	dest.z=clampf(dest.z,-455,455)
+	var dest=tourist+move*dt*[7.,32.,112.][horizon]
+	dest.x=clampf(dest.x,-2009,2009)
+	dest.z=clampf(dest.z,-2009,2009)
 	var surface=district.hill_height(dest.x,dest.z) if site==4 else .0
 	dest.y=lerpf(tourist.y,surface+[2.74,20.,94.][horizon],1.-exp(-dt*4.))
 	if district.sweep(tourist,dest)==Vector3.INF:
@@ -297,7 +343,7 @@ func workshop():
 
 func pause_menu():
 	resume=phase
-	phase=Phase.PAUSED if resume in [Phase.TOUR,Phase.FLIGHT,Phase.LAB,Phase.CINEMA,Phase.CAB] else Phase.SETUP
+	phase=Phase.PAUSED if resume in [Phase.TOUR,Phase.FLIGHT,Phase.LAB,Phase.CINEMA,Phase.CAB,Phase.ARCADE] else Phase.SETUP
 	if lab: lab.process_mode=Node.PROCESS_MODE_DISABLED
 	ui.release_all()
 	ui.queue_redraw()
@@ -312,7 +358,8 @@ func select(id: int):
 	_deck_pose()
 
 func _deck_pose():
-	plane.position = START
+	deck_platform.position=takeoff()+Vector3.DOWN*1.07
+	plane.position = takeoff()
 	plane.rotation = Vector3(0,orbit,0)
 	plane.animate(clock,false,false)
 	camera.fov = 40
@@ -320,8 +367,8 @@ func _deck_pose():
 	var d = (9.6 if model==3 else 9.0)+maxf(0,elevation)*2.1
 	var b = .42 if model==3 else -1.12
 	var radial = Vector3(sin(b)*cos(a),sin(a),cos(b)*cos(a))
-	camera.position = START+radial*d
-	camera.look_at(START+Vector3(-cos(b),-.54,sin(b))*1.32)
+	camera.position = takeoff()+radial*d
+	camera.look_at(takeoff()+Vector3(-cos(b),-.54,sin(b))*1.32)
 	# Keep the entire airframe inside the window even during manual rotation.
 	var to_view = camera.transform.affine_inverse()*plane.transform
 	var more = 0.0
@@ -378,11 +425,12 @@ func launch():
 	elapsed = 0
 	speed = plane.PACE[model]*.36
 	replay = false
-	course = [Transform3D(Basis.IDENTITY,START)]
+	course = [Transform3D(Basis.IDENTITY,takeoff())]
 	record_step = 0
 	plane.transform = course[0]
 	plane.visible = true
 	follow(0,true)
+	if fighters or sector!=0: arcade.start(true)
 	ui.queue_redraw()
 
 func follow(dt: float, snap = false):
@@ -449,7 +497,7 @@ func fly(dt: float, axis: Vector2):
 	record_step += dt
 	if record_step>=.05 or point!=Vector3.INF:
 		course.append(plane.transform)
-		if course.size()>245: course.pop_front()
+		if course.size()>2240: course.pop_front()
 		record_step = 0
 	plane.animate(clock,true,fast)
 	if view!=1: wake.tick(plane,dt,fast)
@@ -457,10 +505,11 @@ func fly(dt: float, axis: Vector2):
 	follow(dt)
 	if point!=Vector3.INF:
 		crash(point)
-	elif absf(next.x)>670 or absf(next.z)>670 or next.y>380:
+	elif absf(next.x)>2010 or absf(next.z)>2010 or next.y>380:
 		deck()
 
 func crash(point: Vector3):
+	arcade.clear()
 	reset_view()
 	wake.clear()
 	phase = Phase.IMPACT
@@ -505,6 +554,13 @@ func _impact_camera():
 	camera.fov = 62./lens
 
 func toggle_pause():
+	if ui.choosing:
+		ui.choosing=false
+		ui.queue_redraw()
+		return
+	if phase==Phase.ARCADE and arcade.over:
+		atlas()
+		return
 	if replay:
 		sound.reset_engine()
 		replay = false
@@ -514,7 +570,7 @@ func toggle_pause():
 		plane.hide()
 		shadow.hide()
 		_impact_camera()
-	elif phase in [Phase.FLIGHT,Phase.TOUR,Phase.LAB,Phase.CINEMA,Phase.CAB]: pause_menu()
+	elif phase in [Phase.FLIGHT,Phase.TOUR,Phase.LAB,Phase.CINEMA,Phase.CAB,Phase.ARCADE]: pause_menu()
 	elif phase in [Phase.PAUSED,Phase.SETUP]:
 		phase=resume
 		if lab: lab.process_mode=Node.PROCESS_MODE_INHERIT
@@ -532,7 +588,7 @@ func _notification(what):
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if phase==Phase.ATLAS: get_tree().quit()
 		else: toggle_pause()
-	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and phase in [Phase.TOUR,Phase.FLIGHT,Phase.LAB,Phase.CINEMA,Phase.CAB]:
+	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and phase in [Phase.TOUR,Phase.FLIGHT,Phase.LAB,Phase.CINEMA,Phase.CAB,Phase.ARCADE]:
 		toggle_pause()
 
 func _unhandled_key_input(ev):
@@ -571,6 +627,7 @@ func step(dt: float):
 		_impact_camera()
 		ui.queue_redraw()
 	if review and not paused: dt*=rate
+	if arcade.running: arcade.freeze(paused)
 	if not testing: sound.update(dt,paused)
 	if not paused: lighting.drops.position=camera.position+Vector3(-2,14,0)
 	if paused: return
@@ -596,7 +653,9 @@ func step(dt: float):
 		if phase==Phase.IMPACT and elapsed>.33: sound.cue("fall",district.shock_at)
 		district.fallout=0
 	if burst: burst.update_burst(dt)
-	if phase==Phase.CAB:
+	if phase==Phase.ARCADE:
+		arcade.update(dt)
+	elif phase==Phase.CAB:
 		plane.animate(clock,false,false)
 	elif phase==Phase.CINEMA:
 		slow=ui.held.has("slow") or Input.is_key_pressed(KEY_F)
@@ -610,6 +669,7 @@ func step(dt: float):
 	elif phase==Phase.DECK:
 		_deck_pose()
 	elif phase==Phase.FLIGHT:
+		arcade.update(dt)
 		var keys = Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 		# Bound the step for reproducible turns across different refresh rates.
 		var count = maxi(1,ceili(dt*119.9))

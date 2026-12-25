@@ -3,7 +3,7 @@ extends MeshInstance3D
 func build(site: int):
 	var noise = FastNoiseLite.new()
 	noise.seed = 827+site
-	noise.frequency = .0028
+	noise.frequency = .00135
 	noise.fractal_octaves = 3
 	var surf = SurfaceTool.new()
 	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -20,12 +20,12 @@ func build(site: int):
 				var x = cos(angle)*radius
 				var z = sin(angle)*radius
 				var offset = noise.get_noise_2d(x*.7,z*.7)
-				var rough = noise.get_noise_2d(x*3,z*3)
+				var rough = noise.get_noise_2d(x*2.15,z*2.15)
 				var spine = 12.+offset*5.
 				var fold = 1.-absf(noise.get_noise_2d(x*1.6,z*1.6))
 				var y = -34+smoothstep(.0,spine,ring)*(94+row*109+offset*146+rough*39+fold*68)
 				y-=maxf(.0,ring-spine)*13.
-				y*=2.38
+				y*=2.16 if site==4 else 1.26
 				if site==2: y *= .54
 				if site==4: y *= 1.24
 				current.append(Vector3(x,y,z))

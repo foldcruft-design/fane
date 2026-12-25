@@ -180,8 +180,10 @@ func crackle(dt):
 			queue.remove_at(i)
 	var near=null
 	var limit=126.*126.
-	if game.town and game.town.visible and game.district:
-		for fire in game.district.fires:
+	if game.arcade.running or (game.town and game.town.visible and game.district):
+		var sources=game.arcade.fire if game.phase==game.Phase.ARCADE else game.district.fires
+		if game.phase==game.Phase.FLIGHT and game.arcade.running: sources=sources+game.arcade.fire
+		for fire in sources:
 			if not is_instance_valid(fire): continue
 			var d=fire.global_position.distance_squared_to(game.camera.position)
 			if d<limit:

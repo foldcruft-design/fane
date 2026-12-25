@@ -656,6 +656,7 @@ func _sectors():
 	panel(Rect2(x,y,874,494),Color("10202bf8"),EDGE,22)
 	txt(Vector2(x+29,y+55),TAGS[game.site]+"   /   Районы",31,PAPER,true)
 	btn("sectors",Rect2(x+696,y+18,148,55),"Назад",false,20)
+	txt(Vector2(x+525,y+50),"Открыто   %d / 9"%game.found_count(),21,Color("79edd4"),true,true)
 	var headings=["Центр","Север","Северо-восток","Восток","Юго-восток","Юг","Юго-запад","Запад","Северо-запад"]
 	for i in 9:
 		var offset=Vector2(Frontier.DIRS[i])
@@ -664,9 +665,10 @@ func _sectors():
 		buttons["zone"+str(i)]=r
 		var sel=game.sector==i
 		panel(r,Color("3c3628") if sel else PANEL,ORANGE if sel else EDGE,12)
+		if game.visits[game.site]&(1<<i): draw_circle(p+Vector2(111,-29),6.,Color("79edd4"),true,-1.,true)
 		txt(p+Vector2(0,-12),headings[i].to_upper(),15,ORANGE if sel else MUTED,true,true)
 		txt(p+Vector2(0,22),Frontier.NAMES[game.site][i],21,PAPER,true,true)
-	txt(Vector2(x+437,y+462),"Старт прогулки и полёта   ·   Аркада в центре использует северную площадку",18,MUTED,false,true)
+	txt(Vector2(x+437,y+462),"Подлети или подойди к центру каждого района, чтобы открыть все девять",18,MUTED,false,true)
 
 func _map_cell(pos):
 	var base=Vector2(left+42,148)
@@ -674,6 +676,12 @@ func _map_cell(pos):
 	for i in 9:
 		var p=base+Vector2(Frontier.DIRS[i])*23.
 		draw_rect(Rect2(p-Vector2(10,10),Vector2(20,20)),Color("865d32") if i==Frontier.sector(pos) else Color("374653"))
+		if game.visits[game.site]&(1<<i): draw_circle(p,3.,Color("79edd4"),true,-1.,true)
+	if game.badge_time>0.:
+		var count=game.found_count()
+		var title="Карта исследована!" if count==9 else Frontier.NAMES[game.site][game.discovered]
+		panel(Rect2(left+93,116,302,63),Color("0a1a28e6"),EDGE)
+		txt(Vector2(left+112,156),title+"   ·   %d / 9"%count,20,Color("79edd4"),true)
 	var centre=base+Vector2(pos.x,pos.z)*23./Frontier.GAP
 	var heading=-game.camera.basis.z
 	var f=Vector2(heading.x,heading.z).normalized()
@@ -745,5 +753,5 @@ func _arcade():
 	btn("pause",Rect2(right-138,22,138,71),"Пауза",false,21)
 	if a.elapsed-a.switch_time<1.24 or a.elapsed<4.2:
 		var help=a.notice if a.wave>1 or a.refill>0. else ("Касайся истребителей и пустых автобусов" if game.fighters else "Касайся пустых автобусов на площадке")
-		panel(Rect2(w*.5-286,h-65,572,48),Color("0b182ae3"))
+		panel(Rect2(w*.5-286,h-61,572,45),Color("0b182ae3"))
 		txt(Vector2(w*.5,h-33),help,20,PAPER,true,true)

@@ -150,9 +150,9 @@ func jet(g,c):
 
 func frame():
 	var cam=game.camera
-	var x=4.2*sin(elapsed*.21)
+	var x=3.5*sin(elapsed*.21)
 	cam.fov=55.
-	cam.position=origin+Vector3(x,10.6,41.8)
+	cam.position=origin+Vector3(x,10.6,43.8)
 	cam.look_at(origin+Vector3(x*.25,16.,-12.))
 	if game.shake and elapsed-last_hit<.28:
 		cam.position+=Vector3(.19*cos(elapsed*62.),.13*sin(elapsed*71.),0)*(1.-(elapsed-last_hit)/.28)
@@ -173,15 +173,15 @@ func move_all():
 				n.basis=Basis.looking_at(along)*Basis(Vector3.UP,PI*.5)*Basis(Vector3.RIGHT,.54*sin(t+j))
 			else:
 				var sign_x=-1. if j%2 else 1.
-				var u=fposmod((t*speed*(22.+j*1.71))+j*58.+70.,227.)-113.5
+				var u=fposmod(t*speed*(23.+j*1.74)+j*9.+77.+floori(j/2.)*79.,227.)-113.5
 				n.position=origin+Vector3(sign_x*u,25.+j*4.+6.*sin(t*1.6+j*2.2),-31.-j*9.+8.*cos(t+j))
 				n.rotation=Vector3(.56*cos(t*1.2+j),PI if sign_x<0 else 0.,.21*cos(t*1.6+j))
 		else:
 			var turn=-1. if j%2 else 1.
-			var extent=66. if flying else minf(59.,(30.+5.*j)*.48*game.ui.w/game.ui.h)
-			var x=turn*extent*sin(t*speed*.35+j*1.22-.33)
-			n.position=origin+Vector3(x,2.13+(sin(t*11.+j)*.021),10.-j*5.)
-			n.rotation=Vector3(.0,PI if turn*cos(t*speed*.35+j*1.22-.33)<0 else 0.,.01*cos(t*4.))
+			var extent=66. if flying else minf(59.,(31.+5.*j)*.48*game.ui.w/game.ui.h-5.)
+			var x=turn*extent*sin(t*speed*.35+j*1.22-.18)
+			n.position=origin+Vector3(x,2.13+(sin(t*11.+j)*.021),7.-j*4.35)
+			n.rotation=Vector3(.0,PI if turn*cos(t*speed*.35+j*1.22-.18)<0 else 0.,.01*cos(t*4.))
 		a.blink=maxf(0.,a.blink)
 		if a.blink>0.: n.scale=Vector3.ONE*(1.+a.blink*.89)
 		else: n.scale=Vector3.ONE

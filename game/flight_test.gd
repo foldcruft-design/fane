@@ -539,12 +539,12 @@ func _arcade(g):
 			assert(ft.sector(g.camera.position)==j)
 			g.step(.03)
 			g.atlas()
-		g.district.fracture(ft.anchor(1)+Vector3(-204,.64,227))
+		g.district.fracture(ft.anchor(1)+Vector3(-244,.64,339))
 		assert(g.district.craters.size()==1)
 		# Force a reproducible head-on contact in a normally diverging debris ring.
 		var left=g.district.fragments[0]
 		var right=g.district.fragments[1]
-		left.p=ft.anchor(1)+Vector3(-204,8,227)
+		left.p=ft.anchor(1)+Vector3(-244,8,339)
 		right.p=left.p+Vector3.RIGHT*.16
 		left.v=Vector3.RIGHT*2.
 		right.v=Vector3.LEFT*2.
@@ -560,7 +560,12 @@ func _arcade(g):
 	assert(ui.buttons.has("zone8"))
 	ui._action("zone2")
 	g.tour()
-	assert(ft.sector(g.tourist)==2)
+	assert(ft.sector(g.tourist)==2 and g.found_count()==0)
+	g.explore_district(ft.anchor(2)+Vector3.UP*31.,.01)
+	g.explore_district(ft.anchor(2)+Vector3.UP*29.,.02)
+	assert(g.found_count()==1 and g.discovered==2)
+	for id in 9: g.explore_district(ft.anchor(id),.01)
+	assert(g.found_count()==9)
 	await _controls(g)
 	g.deck()
 	await _controls(g)
@@ -613,10 +618,11 @@ func _arcade(g):
 	var temp="user://smoke-%d.cfg"%Time.get_ticks_usec()
 	g.save_options(temp)
 	g.records[11]=0
+	g.visits[5]=0
 	g.fighters=false
 	g._load_options(temp)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
-	assert(g.fighters and g.records[11]==a.score)
+	assert(g.fighters and g.records[11]==a.score and g.found_count()==9)
 	ui._action("arena")
 	assert(a.score==0 and a.best>0 and not a.over)
 	g.deck()

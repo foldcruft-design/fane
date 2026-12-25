@@ -9,6 +9,9 @@ var arcade=preload("res://arcade.gd").new()
 var fighters=false
 var records=[0,0,0,0,0,0,0,0,0,0,0,0]
 var sector=0
+var visits=[0,0,0,0,0,0]
+var discovered=-1
+var badge_time=.0
 var director=preload("res://director.gd").new()
 const START = Vector3(0,12,215)
 var phase := Phase.DECK
@@ -165,6 +168,10 @@ func _make_display():
 func _load_options(path="user://hangar.cfg"):
 	var config = ConfigFile.new()
 	if config.load(path) != OK: return
+	var found=config.get_value("game","visits",[])
+	if found is Array and found.size()==6:
+		for i in 6:
+			if found[i] is int: visits[i]=found[i]&511
 	fighters=config.get_value("game","fighters",false)
 	var saved=config.get_value("game","records",[])
 	if saved is Array and saved.size()==records.size():
@@ -190,7 +197,7 @@ func _load_options(path="user://hangar.cfg"):
 func save_options(path="user://hangar.cfg"):
 	if testing and path=="user://hangar.cfg": return
 	var config = ConfigFile.new()
-	for item in [["fighters",fighters],["records",records],["volume",sound.volumes],["stats",stats],["detail",quality],["weather",lighting.mode],["cycle",lighting.cycle],["assist",assist],["left",left_hand],["shake",shake],["craft",model],["site",site],["sense",sensitivity],["view",view],["high",high],["invert",invert],["light",lighting.style]]:
+	for item in [["visits",visits],["fighters",fighters],["records",records],["volume",sound.volumes],["stats",stats],["detail",quality],["weather",lighting.mode],["cycle",lighting.cycle],["assist",assist],["left",left_hand],["shake",shake],["craft",model],["site",site],["sense",sensitivity],["view",view],["high",high],["invert",invert],["light",lighting.style]]:
 		config.set_value("game",item[0],item[1])
 	config.save(path)
 
@@ -246,6 +253,25 @@ func arena():
 func takeoff():
 	return START if sector==0 else Frontier.anchor(sector)+Vector3(0,18,438)
 
+func found_count():
+	var n=0
+	for i in 9:
+		if visits[site] & (1<<i): n+=1
+	return n
+
+func explore_district(p,dt):
+	badge_time=maxf(.0,badge_time-dt)
+	var id=Frontier.sector(p)
+	var bit=1<<id
+	if visits[site]&bit: return
+	var offset=p-Frontier.anchor(id)
+	if Vector2(offset.x,offset.z).length_squared()>139.*139.: return
+	visits[site]|=bit
+	discovered=id
+	badge_time=2.3
+	sound.click.play()
+	save_options()
+
 func zone(id):
 	sector=clampi(id,0,8)
 	ui.choosing=false
@@ -256,6 +282,7 @@ func zone(id):
 
 func _clear_mode():
 	ui.choosing=false
+	badge_time=.0
 	arcade.clear()
 	reset_view()
 	director.leave()
@@ -286,7 +313,7 @@ func atlas():
 func _panorama():
 	if sector!=0:
 		var centre=Frontier.anchor(sector)
-		camera.position=centre+Vector3(118+sin(elapsed*.14)*12.,126.,248.)
+		camera.position=centre+Vector3(94+sin(elapsed*.14)*12.,82.,212.)
 		camera.look_at(centre+Vector3(-42,14,-38))
 		camera.fov=55.
 		return
@@ -329,6 +356,7 @@ func _explore(dt):
 		var flat=Vector3(dest.x,tourist.y,dest.z)
 		if district.sweep(tourist,flat)==Vector3.INF: tourist=flat
 		if dest.y>tourist.y: tourist.y=dest.y
+	explore_district(tourist,dt)
 	camera.position=tourist
 	camera.rotation=Vector3(vision.y,vision.x,0.)
 	camera.fov=67.
@@ -676,6 +704,7 @@ func step(dt: float):
 		for i in count:
 			fly(dt/count,(aim+keys).limit_length())
 			if phase!=Phase.FLIGHT: break
+		if phase==Phase.FLIGHT: explore_district(plane.position,dt)
 	elif replay:
 		playback += dt*17
 		var idx = int(playback)

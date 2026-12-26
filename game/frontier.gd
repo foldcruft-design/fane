@@ -164,7 +164,7 @@ func build_lot(p,id,x,z):
 			thicket(p+Vector3(32,0,45),6,false)
 		3:
 			hall(p,choice)
-			if choice%2==0: d._station(p.x+59,p.z-40)
+			if choice%2==0: d._station(p.x-signi(x)*58,p.z)
 			else:
 				for h in 4:
 					g.piece("zinc",p+Vector3(50,2.,-19.+h*9.),Vector3(19,4,7),["a55232","337580","526449","b88037"][h])
@@ -186,7 +186,10 @@ func build_lot(p,id,x,z):
 func tower(p,floors,style):
 	var group=d.sections.size()
 	var w=34.+style*4.
-	var hue=["6691a3","c99678","c8bea5","687e88","938a7a"][style]
+	var hue=["55869a","cb8f69","a55b40","587980","b09877"][style]
+	var trim=["334866","e7cd99","70372b","395a65","756655"][style]
+	g.piece("ground",p+Vector3.DOWN*.16,Vector3(w+9.,.52,53.),"a6a393")
+	g.piece("shade",p+Vector3.UP*.21,Vector3(w+26.,.02,66.),"000000")
 	for j in floors:
 		var q=p+Vector3.UP*(j*5.25+2.625)
 		var span=w-(5. if j>floors-3 and style!=2 else 0.)
@@ -202,14 +205,28 @@ func tower(p,floors,style):
 			q.z+=.5*(40.-depth)
 		d._start(q,Vector3(span,5.25,depth),group,group)
 		d.piece("tower" if style%2==0 else "brick",q,Vector3(span,5.24,depth),hue)
-		d.box(q+Vector3.UP*2.47,Vector3(span+.84,.32,depth+1.2),"d7cdb5")
+		d.box(q+Vector3.UP*2.47,Vector3(span+.84,.32,depth+1.2),trim if style in [2,3] or j%4 else "d7cdb5")
+		if style in [1,2,4]:
+			var spaced=span/4.
+			for k in [-1,1]:
+				d.piece("stone",q+Vector3(spaced*k,0,0),Vector3(1.63,5.25,depth+1.44),trim)
+		if j==0:
+			d.piece("glass",q,Vector3(span+.44,4.87,depth+.46),"203b4d")
+			d.box(q+Vector3.UP*2.1,Vector3(span+4.,.66,depth+4.),trim)
 		for s in [-1,1]:
 			if style%2:
 				d.box(q+Vector3(0,-1.34,s*(depth*.5+1.)),Vector3(span*.74,1.1,2.4),"e0d3bd")
 			else:
 				d.box(q+Vector3(s*span*.48,0,0),Vector3(1.3,5.25,depth+1.6),"354351")
 		if j==floors-1:
-			d.piece("zinc",q+Vector3.UP*4.,Vector3(12,3,17),"717676")
+			if style==0:
+				d.piece("glass",q+Vector3.UP*5.,Vector3(span*.74,5.,depth*.67),"315267")
+				d.piece("tube",q+Vector3.UP*10.,Vector3(.49,12.,.49),"52616b")
+			elif style==2:
+				for s in [-1,1]:
+					d.piece("slate",q+Vector3(0,5.,s*depth*.25),Vector3(span+2.,.84,depth*.585),"824331",Vector3(.48*s,0,0))
+			else:
+				d.piece("zinc",q+Vector3.UP*4.,Vector3(12,3,17),"717676")
 			d.piece("lamp",q+Vector3.UP*6.,Vector3(.72,1.07,.72),"ff5327")
 
 func hall(p,style):

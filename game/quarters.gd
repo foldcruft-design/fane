@@ -30,8 +30,12 @@ func populate(plan):
 				plan.lane(origin+Vector3(-182,0,road*s),593,0,10.)
 			else:
 				plan.lane(origin+Vector3(0,0,road*s),947,0,10.)
+			var offset=-182. if coast and plan.DIRS[district].x==0 else .0
+			promenade(plan,origin+Vector3(offset,0,s*road),551. if offset!=0 else 905.,false,10.,district*103+s)
 			for k in [-1,1]:
 				if coast and plan.DIRS[district].x==0 and k>0: continue
+				promenade(plan,origin+Vector3(184.*k,0,s*292),181.,false,16.,district*21+s+3*k)
+				promenade(plan,origin+Vector3(292.*k,0,s*132),222.,true,16.,district*57+s+3*k)
 				for x in [46,101,154,207,257,334,390,449]:
 					if (scene==0 and k>0 and x==46) or (coast and x in [390,449]): continue
 					var p=origin+Vector3(k*x,0,s*(road+24.+rng.randf_range(-3.,4.)))
@@ -68,9 +72,10 @@ func populate(plan):
 				build(plan,Vector3(x,0,s*518),s)
 	if scene==2:
 		for s in [-1,1]:
-			plan.lane(Vector3(252*s,0,0),976,1,10.)
-			for z in range(-449,472,51):
-				build(plan,Vector3(278*s,0,z),-s,true)
+			# Curve the row around the glasshouses between z=208 and 258.
+			plan.lane(Vector3(241*s,0,0),976,1,10.)
+			for z in [-456,-411,-365,-318,-272,-226,-181,-135,-90,-44,2,47,94,141,184,288,343,399,451]:
+				build(plan,Vector3(275*s,0,z),-s,true)
 	level._finish()
 	level=null
 	land=null
@@ -102,7 +107,8 @@ func build(plan,p,face,side=false):
 	var lot_size=along*(width+6.6)+up*.32+front.abs()*(depth+12.)
 	land.piece("sward" if style in [0,5] else "ground",p+front*2.7-up*.045,lot_size,"77834c" if style in [0,5] else "aeab9c")
 	land.piece("shade",p+up*.143,along*(width+5.)+up*.01+front.abs()*(depth+5.),"000000")
-	land.piece("ground",p+front*17.3+up*.041,along*3.47+up*.21+front.abs()*16.,"b6ad98")
+	var path_length=19. if side and absf(absf(p.x-roundf(p.x/1320.)*1320.)-255.)<.1 else 13.
+	land.piece("ground",p+front*(9.+path_length*.5)+up*.041,along*3.47+up*.21+front.abs()*path_length,"b6ad98")
 	if style in [0,1,5]:
 		for s in [-1,1]:
 			land.box(p+along*s*(width*.5+2.)+up*.69,front.abs()*(depth+9.)+up*1.35+along*.53,"485939")
@@ -110,6 +116,8 @@ func build(plan,p,face,side=false):
 	if rng.randf()<.22:
 		var parking=p+front*(depth*.5+4.)+along*width*.35
 		level._car(parking.x,parking.z,["bd5337","c7cabd","395466","47474f"][rng.randi()%4])
+	if style in [0,5,1]:
+		land.box(p+front*11.+along*(width*.31)+up*.64,along*width*.43+up*1.17+front.abs()*.35,"9f8765")
 	var group=level.sections.size()
 	lots.append([p,group,stories,style])
 	for j in stories:
@@ -169,3 +177,27 @@ func build(plan,p,face,side=false):
 				level.sections[level.active].solid.append(bound)
 				level.sections[level.active].bounds=level.sections[level.active].bounds.merge(bound)
 			level.piece("brick" if style==4 else "stone",crown+Vector3(base_x*.26,peak*.58,-size.z*.21),Vector3(1.48,peak*1.15,1.57),"8a5745")
+
+func promenade(plan,center,extent,vertical,wide,seed_value):
+	var side=Vector3.RIGHT if vertical else Vector3.BACK
+	var along=Vector3.BACK if vertical else Vector3.RIGHT
+	var r=RandomNumberGenerator.new()
+	r.seed=seed_value
+	var garden=scene in [2,4]
+	for s in [-1,1]:
+		var curb=center+side*s*(wide*.5+2.25)
+		var walk=along*extent+Vector3.UP*.28+side*4.45
+		land.piece("sward" if garden else "ground",curb+Vector3.UP*.048,walk,"76804b" if garden else "998e79")
+		land.box(curb+Vector3.UP*.16-side*s*2.08,along*extent+Vector3.UP*.24+side*.36,"d4c6af")
+		var n=floori(extent/47.)
+		for i in n:
+			var spot=curb+along*((i+.5)/n-.5)*extent
+			if i%4==0 and not garden:
+				land.box(spot+Vector3.UP*3.1,Vector3(.19,6.2,.19),"314052")
+				land.piece("lamp",spot+Vector3.UP*6.28,Vector3(.53,.87,.53),"ffdc90")
+			else:
+				var patch=spot+side*s*4.7
+				plan.avenue_tree(patch,r,r.randf_range(.83,1.43))
+				land.piece("shade",patch+Vector3.UP*.252,Vector3(10.,.02,10.),"000000")
+				if i%3==1:
+					land.box(patch+Vector3.UP*.81,along*11.6+Vector3.UP*1.6+side*2.9,"485c3e")

@@ -47,8 +47,8 @@ void fragment(){
 		albedo+=smoothstep(1.24,1.53,wave)*.27;
 		ROUGHNESS=.33;
 	} else if (tower || brick) {
-		bool front = abs(local.z)>.4999;
-		bool side = abs(local.x)>.4999;
+		bool front = abs(local.z)>.4995;
+		bool side = abs(local.x)>.4995;
 		if (front || side) {
 			float span = front ? dimensions.x : dimensions.z;
 			float bays = fract(dot(floor(dimensions.xz),vec2(.073,.329)));
@@ -66,10 +66,14 @@ void fragment(){
 				float edge = min(glassx-rect.x,glassy-rect.y);
 				vec3 tint = mix(vec3(.065,.13,.166),vec3(.29,.434,.5),seed*.71+tile.y*.28);
 				if(!brick) tint+=vec3(.02,.056,.076)*sin(x*14.+world.y*.08);
+				vec3 reflected = normalize(mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL));
+				float sky=smoothstep(-.08,.41,reflected.y);
+				tint=mix(tint,vec3(.22,.38,.53),.38*sky);
+				tint*=.56+.31*sky+.13*seed;
 				albedo=tint;
 				float blind = smoothstep(.47,.49,seed-tile.y*.37);
 				albedo = mix(albedo,vec3(.39,.34,.29)*(.8+.15*cos(tile.y*87.)),blind*.68);
-				albedo += vec3(.12,.17,.22)*smoothstep(.42,.89,large+tile.y*.21);
+				albedo += vec3(.07,.10,.135)*smoothstep(.42,.89,large+tile.y*.21);
 				NORMAL_MAP_DEPTH=.012;
 				float glow = (seed>.62 ? 1.0 : .0)*lamps;
 				if (edge<.02 || rect.x<.012 || (bays>.51 && abs(tile.y-.65)<.011)) {
@@ -77,7 +81,7 @@ void fragment(){
 				} else {
 					EMISSION=vec3(.89,.59,.274)*glow*(.48+.38*seed);
 				}
-				ROUGHNESS=.32;
+				ROUGHNESS=.47;
 			} else {
 				if(rect.x<glassx+.018 && rect.y<glassy+.035) albedo*=.62;
 				if (y>.93 || y<.026) albedo*=.61;

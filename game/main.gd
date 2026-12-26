@@ -205,7 +205,7 @@ func apply_quality():
 	high=quality>=2
 	lighting.detail=quality
 	lighting.sun.shadow_enabled=quality>0
-	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_DISABLED,Viewport.MSAA_DISABLED,Viewport.MSAA_2X][quality]
+	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_2X][quality]
 	get_viewport().scaling_3d_scale=[.63,.76,.87,1.][quality]
 	if detail: detail.detail=quality
 	if town: town.quality=quality

@@ -37,7 +37,7 @@ func build():
 	weather.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 	weather.ambient_light_energy=.71
 	weather.tonemap_mode=Environment.TONE_MAPPER_FILMIC
-	weather.tonemap_exposure=1.03
+	weather.tonemap_exposure=.96
 	weather.fog_enabled=true
 	weather.fog_sky_affect=.06
 	weather.fog_light_energy= .715
@@ -95,7 +95,7 @@ func update(dt:float,pos:Vector3,instant=false):
 	sky_mat.set_shader_parameter("layers",[1,2,4,6][detail])
 	sky_mat.set_shader_parameter("daylight",1.-smoothstep(.57,.96,lamps))
 	weather.fog_light_color=haze
-	weather.fog_density= .00042+.00221*cloud
+	weather.fog_density= .00033+.00192*cloud
 	weather.ambient_light_color=weather.ambient_light_color.lerp(Color(AMBIENT[style]),blend)
 	sun.light_energy=lerpf(sun.light_energy,[.62,.57,.215,.49][style]*(1.-cloud*.78),blend)
 	sun.light_color=sun.light_color.lerp(Color(LIGHT[style]),blend)

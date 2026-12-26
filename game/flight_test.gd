@@ -197,6 +197,11 @@ func run(game,render: bool):
 		game.camera.position=jet.global_transform*Vector3(-14.,6.7,-13.1)
 		game.camera.look_at(jet.position)
 		await _capture(game,"54-afterburner")
+		game.ui.show()
+		game.ui.held["boost"]=1
+		for j in 28: game.step(1./60.)
+		await _capture(game,"57-boost")
+		game.ui.hide()
 		game.atlas()
 		game.camera.position=game.district.frontier.anchor(1)+Vector3(-173,21.,-275)
 		game.camera.look_at(game.district.frontier.anchor(1)+Vector3(-126,5.,-325))
@@ -564,6 +569,15 @@ func _arcade(g):
 		for lot in q.lots:
 			var sec=g.district.sections[lot[1]]
 			assert(sec.intact and sec.pieces.size()>=4)
+			var extent=sec.bounds.grow(.5)
+			var lo=g.district._cell(extent.position)
+			var hi=g.district._cell(extent.end)
+			for x in range(lo.x,hi.x+1):
+				for z in range(lo.y,hi.y+1):
+					for index in g.district.buckets.get(Vector2i(x,z),[]):
+						if index>=lot[1]: continue
+						var other=g.district.sections[index].bounds
+						assert(other.size.y<=1.8 or not extent.intersects(other))
 			assert(g.district.sweep(lot[0]+Vector3.UP*16.,lot[0]+Vector3.UP*1.)!=Vector3.INF)
 		assert(g.district.batches.box.blocks.size()>3)
 		assert(g.district.frontier.stops.size()==8)

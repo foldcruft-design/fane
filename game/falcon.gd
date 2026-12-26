@@ -53,7 +53,11 @@ func finish(glow=false):
 	mat.roughness=.38
 	mat.metallic=.27
 	if glow: mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	builder.set_material(mat)
+	if glow: builder.set_material(mat)
+	else:
+		var enamel=ShaderMaterial.new()
+		enamel.shader=preload("res://enamel.gdshader")
+		builder.set_material(enamel)
 	return builder.commit()
 
 func fuselage(c,style):
@@ -77,6 +81,16 @@ func fuselage(c,style):
 		foil([start,inner,outer,rear],.18,base)
 		foil([start.lerp(inner,.74),inner,outer,rear.lerp(outer,.74)],.205,c)
 		foil([start.lerp(inner,.66),start.lerp(inner,.70),rear.lerp(outer,.7),rear.lerp(outer,.66)],.211,ink)
+		# Contrasting elevator tabs, squadron chevrons, wing-tip lights and dorsal fairings.
+		var v=start.lerp(inner,.5)
+		var b=rear.lerp(outer,.5)
+		for j in 2:
+			var m=v.lerp(b,.55+j*.14)+Vector3.UP*.15
+			foil([m+Vector3(.34,0,0),m+Vector3(-.23,0,.49*s),m+Vector3(-.47,0,.49*s),m],.016,"e9e9da" if j else c)
+			foil([m+Vector3(.34,0,0),m+Vector3(-.23,0,-.49*s),m+Vector3(-.47,0,-.49*s),m],.016,"e9e9da" if j else c)
+		var spine=rear.lerp(outer,.30)
+		loft([[spine.x-.83,.11,.016,.02,ink],[spine.x,.13,.115,.1,panel],[spine.x+1.57,.14,.026,.018,base]],spine.z,7)
+		loft([[tip-.11,.27,.055,.052,ink],[tip+.21,.25,.081,.087,"ec543a" if s<0. else "43ffee"],[tip+1.42,.24,.05,.06,ink]],wing,7)
 		foil([rear,outer,outer-Vector3(.34,.08,0),rear-Vector3(.55,.08,0)],.115,panel)
 		foil([start,start.lerp(inner,.85),start.lerp(inner,.85)-Vector3(.105,0,0),start-Vector3(.25,0,0)],.197,"edf2eb")
 		foil([Vector3(-3.92,.1,s),Vector3(-5.43,.2,3.54*s),Vector3(-6.48,.2,3.64*s),Vector3(-6.27,.1,s)],.138,panel)

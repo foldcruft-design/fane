@@ -24,7 +24,7 @@ export function buildMapEnvironment(mapId: MapId, textures: ProceduralTextureSet
 
   // 1. Sculpted terrain mesh extending beyond fog fade-off
   const size = 1280;
-  const segs = 96;
+  const segs = 160;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -87,7 +87,7 @@ export function buildMapEnvironment(mapId: MapId, textures: ProceduralTextureSet
   let placed = 0;
   for (let i = 0; i < 160 && placed < rockCount; i++) {
     const angle = rng() * Math.PI * 2;
-    const dist = 85 + rng() * 320;
+    const dist = 225 + rng() * 260;
     const x = Math.cos(angle) * dist;
     const z = -140 + Math.sin(angle) * dist;
     // Keep launch corridor clear
@@ -112,97 +112,64 @@ export function buildMapEnvironment(mapId: MapId, textures: ProceduralTextureSet
   rocks.receiveShadow = true;
   group.add(rocks);
 
-  // 4. Facility landmark structures (bunkers, radar tower, hangars)
-  const concreteMat = new THREE.MeshStandardMaterial({
-    map: textures.concreteMap,
-    bumpMap: textures.concreteBump,
-    bumpScale: 0.08,
-    roughness: 0.85,
-    metalness: 0.08,
-  });
-  const metalMat = new THREE.MeshStandardMaterial({
-    color: mapId === 'northern_facility' ? 0x4b5b66 : 0x3a4341,
-    metalness: 0.65,
-    roughness: 0.42,
-  });
-
-  // Range control observation tower landmark (visible right from launch camera!)
-  const towerX = 36;
-  const towerZ = -10;
-  const towerY = getGroundHeight(mapId, towerX, towerZ);
-  const tower = new THREE.Group();
-  const tBase = new THREE.Mesh(new THREE.BoxGeometry(9, 14, 9), concreteMat);
-  tBase.position.y = 7;
-  tBase.castShadow = true;
-  tower.add(tBase);
-  const tDeck = new THREE.Mesh(new THREE.BoxGeometry(12.5, 4.2, 12.5), metalMat);
-  tDeck.position.y = 15.8;
-  tDeck.castShadow = true;
-  tower.add(tDeck);
-  const tGlass = new THREE.Mesh(
-    new THREE.BoxGeometry(12.7, 1.8, 12.7),
-    new THREE.MeshStandardMaterial({ color: 0x1e2c32, metalness: 0.9, roughness: 0.12 })
-  );
-  tGlass.position.y = 16.0;
-  tower.add(tGlass);
-  const tDish = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 8, 8), metalMat);
-  tDish.position.set(0, 21, 0);
-  tower.add(tDish);
-  const tBeacon = new THREE.Mesh(
-    new THREE.SphereGeometry(0.45, 10, 10),
-    new THREE.MeshBasicMaterial({ color: 0xf59e0b })
-  );
-  tBeacon.position.set(0, 25.2, 0);
-  tower.add(tBeacon);
-  tower.position.set(towerX, towerY, towerZ);
-  group.add(tower);
-
-  // Side hangars / bunkers downrange for scale
-  const bunkerCoords: Array<[number, number, number, number, number]> =
-    mapId === 'northern_facility'
-      ? [
-          [-92, -65, 22, 12, 34],
-          [94, -140, 24, 13, 36],
-          [-88, -210, 20, 11, 28],
-          [82, -255, 22, 12, 30],
-        ]
-      : [
-          [-78, -55, 18, 8.5, 26],
-          [88, -125, 16, 7.5, 22],
-          [-98, -195, 20, 9.5, 28],
-          [92, -235, 16, 7, 20],
-        ];
-  for (const [bx, bz, bw, bh, bd] of bunkerCoords) {
-    const by = getGroundHeight(mapId, bx, bz);
-    const bunker = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), concreteMat);
-    hull.position.y = bh / 2;
-    hull.castShadow = true;
-    hull.receiveShadow = true;
-    bunker.add(hull);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(bw + 1.2, 1.2, bd + 1.2), metalMat);
-    roof.position.y = bh + 0.6;
-    bunker.add(roof);
-    bunker.position.set(bx, by - 0.5, bz);
-    group.add(bunker);
+  // Follow the same height field as the landscape and blend the apron into the sand.
+  const apronGeo = new THREE.PlaneGeometry(34, 292, 10, 90);
+  apronGeo.rotateX(-Math.PI / 2);
+  const surface = apronGeo.attributes.position;
+  for (let i = 0; i < surface.count; i++) {
+    const z = surface.getZ(i) - 125;
+    surface.setXYZ(i, surface.getX(i), getGroundHeight(mapId, surface.getX(i), z) + 0.17, z);
   }
+  apronGeo.computeVertexNormals();
+  const apron = new THREE.Mesh(
+    apronGeo,
+    new THREE.MeshStandardMaterial({
+      color: 0x9eaaa9,
+      map: textures.concreteMap,
+      roughness: 0.88,
+    }),
+  );
+  apron.receiveShadow = true;
+  group.add(apron);
 
-  // Range distance markers along the central desert runway apron
-  const stripeMat = new THREE.MeshBasicMaterial({
-    color: mapId === 'northern_facility' ? 0xf59e0b : 0xe4c27c,
-    transparent: true,
-    opacity: 0.42,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  for (let z = -30; z >= -260; z -= 45) {
-    const gy = getGroundHeight(mapId, 0, z);
-    const bar = new THREE.Mesh(new THREE.PlaneGeometry(18, 1.4), stripeMat);
-    bar.rotation.x = -Math.PI / 2;
-    bar.position.set(0, gy + 0.12, z);
-    group.add(bar);
+  // A second skyline made from ridgelines gives the isolated ranges a distant horizon.
+  const ridgeGeo = new THREE.PlaneGeometry(1, 1, 160, 1);
+  const ridgePos = ridgeGeo.attributes.position;
+  for (let i = 0; i <= 160; i++) {
+    const a = (2 * Math.PI * i) / 160;
+    const radius = 515 + Math.sin(7 * a) * 18;
+    const peak = 115 + 48 * Math.cos(9 * a) + 18 * Math.cos(21 * a) + 9 * Math.sin(58 * a);
+    for (const row of [0, 1])
+      ridgePos.setXYZ(
+        i + row * 161,
+        Math.sin(a) * (radius + row * -114),
+        row ? -14 : peak,
+        Math.cos(a) * (radius + row * -114) - 100,
+      );
   }
+  ridgeGeo.computeVertexNormals();
+  group.add(
+    new THREE.Mesh(
+      ridgeGeo,
+      new THREE.MeshStandardMaterial({ color: def.rockColor, flatShading: true, side: THREE.DoubleSide }),
+    ),
+  );
 
+  // Paint dashed runway edges directly onto the terrain.
+  const markers = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: 0xffe6ad }),
+    48,
+  );
+  for (let i = 0; i < 48; i++) {
+    const x = i % 2 ? 15 : -15,
+      z = 10 - Math.floor(i / 2) * 10;
+    dummy.position.set(x, getGroundHeight(mapId, x, z) + 0.2, z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(0.55, 0.48, 5);
+    dummy.updateMatrix();
+    markers.setMatrixAt(i, dummy.matrix);
+  }
+  group.add(markers);
   return group;
 }

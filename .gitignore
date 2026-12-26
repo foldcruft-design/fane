@@ -12,3 +12,6 @@ ios/
 *.log
 .env*
 !.env.example
+.godot/
+*.keystore
+game/materials/

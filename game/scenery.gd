@@ -6,6 +6,7 @@ var cells={}
 var delay=.0
 var detail=2
 var trees={}
+var completed=Vector3i(0,0,-1)
 func build(g):
 	game=g
 	for item in g.district.landscape.parts.get("bark",[]):
@@ -20,11 +21,18 @@ func refresh(dt):
 	var pos=game.camera.position
 	var center=Vector2i(floori(pos.x/68.),floori(pos.z/68.))
 	var radius=1 if detail<2 else 2
+	var key3=Vector3i(center.x,center.y,detail)
+	if pos.y>110. or (game.phase==game.Phase.FLIGHT and game.fast):
+		delay=.22
+		return
+	if completed==key3: return
 	for key in cells.keys():
 		if (key-center).length()>radius+1.14 or detail==0:
 			cells[key].queue_free()
 			cells.erase(key)
-	if detail==0: return
+	if detail==0:
+		completed=key3
+		return
 	for r in range(radius+1):
 		for x in range(-r,r+1):
 			for z in range(-r,r+1):
@@ -45,3 +53,4 @@ func refresh(dt):
 				cell.bake(false)
 				for batch in cell.get_children(): batch.visibility_range_end=[0,72,125,165][detail]
 				return
+	completed=key3

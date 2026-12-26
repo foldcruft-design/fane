@@ -105,15 +105,55 @@ func spawn_wave():
 	notice="ВОЛНА  %02d"%wave
 
 func spawn(air,i):
-	var n=Batch.new()
+	var n=preload("res://falcon.gd").new() if air else Batch.new()
 	add_child(n)
 	var color=HUES[(next_id+wave)%HUES.size()]
-	if air: jet(n,color)
-	else: coach(n,color)
-	n.bake()
+	if air:
+		n.build(color,next_id%3)
+	else:
+		coach(n,color)
+		n.bake()
 	var count=1 if not air or wave<3 else 2
-	actors.append({"node":n,"air":air,"slot":i,"life":count,"color":color,"id":next_id,"blink":.0})
+	var a={"node":n,"air":air,"slot":i,"life":count,"color":color,"id":next_id,"blink":.0}
+	if flying and air:
+		# Take a single snapshot. After this only the game clock moves the racer.
+		var dir=-game.plane.basis.z
+		dir.y=0.
+		dir=dir.normalized()
+		a.along=dir
+		a.side=dir.cross(Vector3.UP)
+		a.born=elapsed
+		a.pace=(43.+3.*i if game.model==3 else 98.+9.*i)+mini(wave-1,4)*2.
+		var lateral=[0.,-23.,42.,-57.,31.][i]+(0. if wave==1 else 18.*sin(2.1*wave+i))
+		a.base=game.plane.position+dir*(124.+64.*i)+a.side*lateral+Vector3.UP*(2.+6.*i)
+		a.base.y=clampf(a.base.y,40.,342.)
+		n.position=a.base
+		a.prev=n.position
+	actors.append(a)
 	next_id+=1
+
+func shift_routes(offset):
+	for a in actors:
+		if a.air:
+			a.base+=offset
+			a.node.position+=offset
+			a.prev+=offset
+
+func crossing(begin,end):
+	if not flying or not running: return
+	for i in range(actors.size()-1,-1,-1):
+		var a=actors[i]
+		if not a.air: continue
+		var p=a.node.position
+		var rel0=begin-a.prev
+		var rel1=end-p
+		var near=Geometry3D.get_closest_point_to_segment(Vector3.ZERO,rel0,rel1)
+		if near.length_squared()<7.6*7.6:
+			smash(a)
+		elif rel1.length_squared()>740.*740. or (rel1.dot(a.along)>235. and rel1.dot(-game.plane.basis.z)>0.):
+			actors.remove_at(i)
+			a.node.free()
+			if actors.is_empty(): refill=.28
 
 func coach(g,c):
 	# A crash-test shell with no seats or passengers.
@@ -134,20 +174,6 @@ func coach(g,c):
 			g.box(Vector3((j-2.5)*.51,-.39,s*1.36),Vector3(.28,.92,.035),"1a2934",Vector3(0,0,-.43))
 	g.piece("shade",Vector3(0,-1.82,0),Vector3(14,.012,4.7),"000000")
 
-func jet(g,c):
-	# Exaggerated swept silhouette and twin luminous engines, local +X is the nose.
-	g.piece("tube",Vector3.ZERO,Vector3(1.64,8.2,1.64),"4a576a",Vector3(0,0,-PI*.5))
-	g.piece("cone",Vector3(5.41,0,0),Vector3(1.65,2.78,1.65),"cad9df",Vector3(0,0,-PI*.5))
-	g.piece("ball",Vector3(2.22,.69,0),Vector3(4.,1.15,1.21),"203746")
-	for s in [-1,1]:
-		g.box(Vector3(-.69,.06,s*2.65),Vector3(2.41,.24,6.81),"97a9bb",Vector3(0,-s*.55,0))
-		g.box(Vector3(-2.31,.1,s*5.23),Vector3(2.45,.29,1.12),c,Vector3(0,-s*.55,0))
-		g.box(Vector3(-3.9,.98,s*1.3),Vector3(1.91,2.41,.2),c,Vector3(.42*s,0,.49))
-		g.box(Vector3(-3.94,.04,s*1.75),Vector3(1.54,.18,2.97),"8597a8",Vector3(0,-.23*s,0))
-		g.piece("tube",Vector3(-2.42,.0,s*.76),Vector3(1.17,4.65,1.17),"324157",Vector3(0,0,PI*.5))
-		g.piece("ball+",Vector3(-4.84,0,s*.76),Vector3(1.4,.69,.69),"ff8931")
-		g.piece("cone+",Vector3(-6.51,0,s*.76),Vector3(.58,3.8,.58),"ffbf55",Vector3(0,0,PI*.5))
-
 func frame():
 	var cam=game.camera
 	var x=3.5*sin(elapsed*.21)
@@ -164,13 +190,17 @@ func move_all():
 		var t=elapsed
 		var speed=1.+minf(.86,.087*(wave-1))
 		if a.air:
+			n.burn(t+j)
 			if flying:
-				var along=-game.plane.basis.z
-				var flight=game.plane.position+along*(75.+17.*j+20.*sin(t+j))
-				var side=game.plane.basis.x
-				n.position=flight+side*42.*sin(t*.72+j*2.28+.5)+Vector3.UP*(13.+9.*sin(t*.85+j*.84))
-				n.position.y=maxf(n.position.y,game.district.hill_height(n.position.x,n.position.z)+17. if game.site==4 else 20.)
-				n.basis=Basis.looking_at(along)*Basis(Vector3.UP,PI*.5)*Basis(Vector3.RIGHT,.54*sin(t+j))
+				var age=t-a.born
+				var angle=age*(.91+.08*j)+2.1*j
+				var bend=(5. if j==0 and wave==1 else 23.)*sin(angle)
+				a.prev=n.position
+				n.position=a.base+a.along*(age*a.pace)+a.side*bend+Vector3.UP*(2.9*sin(angle*.79))
+				if game.site==4: n.position.y=maxf(n.position.y,game.district.hill_height(n.position.x,n.position.z)+17.)
+				var drift=n.position-a.prev
+				var along=drift.normalized() if drift.length_squared()>.0001 and absf(drift.dot(a.along))>.001 else a.along
+				n.basis=Basis.looking_at(along)*Basis(Vector3.UP,PI*.5)*Basis(Vector3.RIGHT,.46*sin(angle+.47))
 			else:
 				var sign_x=-1. if j%2 else 1.
 				var u=fposmod(t*speed*(23.+j*1.74)+j*9.+77.+floori(j/2.)*79.,227.)-113.5
@@ -297,7 +327,7 @@ func smash(a):
 	points=(150 if air else 100)*chain
 	score+=points
 	peak=maxi(chain,peak)
-	score_point=game.camera.unproject_position(p)
+	score_point=Vector2(game.ui.w*.5,game.ui.h*.41) if game.camera.is_position_behind(p) else game.camera.unproject_position(p)
 	actors.erase(a)
 	a.node.free()
 	if actors.is_empty() and (not flying or game.fighters):

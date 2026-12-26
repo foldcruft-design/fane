@@ -21,7 +21,7 @@ void vertex() {
 	world = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	local = VERTEX;
 	dimensions = vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
-	cell = float(INSTANCE_ID);
+	cell = floor(MODEL_MATRIX[3].x*1.3)+floor(MODEL_MATRIX[3].z*2.7)+floor(MODEL_MATRIX[3].y*.7);
 }
 float rand1(vec2 p) {return fract(sin(dot(p,vec2(17.37,61.73)))*4375.29);}
 void fragment(){
@@ -51,15 +51,16 @@ void fragment(){
 		bool side = abs(local.x)>.4999;
 		if (front || side) {
 			float span = front ? dimensions.x : dimensions.z;
-			float count = max(2.,round(span/3.65));
+			float bays = fract(dot(floor(dimensions.xz),vec2(.073,.329)));
+			float count = max(2.,round(span/(3.1+bays*1.38)));
 			float x = (front ? local.x : local.z)+.5;
 			float y = local.y+.5;
 			vec2 coords = vec2(x*count,y);
 			vec2 tile = fract(coords);
 			float seed = rand1(vec2(floor(coords.x),floor(cell+.5)));
 			vec2 rect = abs(tile-.5);
-			float glassx = brick ? .289 : .437;
-			float glassy = brick ? .311 : .389;
+			float glassx = brick ? .237+.105*bays : .398+.065*bays;
+			float glassy = brick ? .245+.105*bays : .32+.118*bays;
 			bool pane = rect.x<glassx && rect.y<glassy;
 			if (pane){
 				float edge = min(glassx-rect.x,glassy-rect.y);
@@ -71,7 +72,7 @@ void fragment(){
 				albedo += vec3(.12,.17,.22)*smoothstep(.42,.89,large+tile.y*.21);
 				NORMAL_MAP_DEPTH=.012;
 				float glow = (seed>.62 ? 1.0 : .0)*lamps;
-				if (edge<.02 || rect.x<.012) {
+				if (edge<.02 || rect.x<.012 || (bays>.51 && abs(tile.y-.65)<.011)) {
 					albedo*=.34;
 				} else {
 					EMISSION=vec3(.89,.59,.274)*glow*(.48+.38*seed);

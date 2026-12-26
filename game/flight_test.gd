@@ -4,7 +4,7 @@ func run(game,render: bool):
 	if render:
 		await _capture(game,"01-deck")
 		game.launch()
-		for i in 87: game.step(1./60)
+		for i in 34: game.step(1./60)
 		await _capture(game,"02-base")
 		for i in 290:
 			game.step(1./60)
@@ -24,7 +24,7 @@ func run(game,render: bool):
 		game.load_site(1)
 		game.launch()
 		game.aim = Vector2(.055,-.5)
-		for i in 102: game.step(1./60)
+		for i in 51: game.step(1./60)
 		await _capture(game,"05-city")
 		game.set_light(2)
 		await _capture(game,"06-night")
@@ -113,10 +113,12 @@ func run(game,render: bool):
 		game.set_light(0)
 		game.select(0)
 		game.launch()
+		var taken=false
 		for j in 800:
 			game.step(.016)
 			if game.phase==game.Phase.IMPACT: break
-			if game.plane.position.z> -34 and game.plane.position.z< -32.5:
+			if not taken and game.plane.position.z< -32.:
+				taken=true
 				await _capture(game,"35-approach")
 		game.inspected=true
 		game.inspect=Vector2(.16,-.13)
@@ -182,13 +184,38 @@ func run(game,render: bool):
 		game.step(.02)
 		await _capture(game,"50-record")
 		game.deck()
+		game.select(0)
 		game.launch()
-		for j in 39: game.step(.016)
+		for j in 42: game.step(.016)
 		await _capture(game,"51-sortie")
+		game.ui.hide()
+		var jet=a.actors[0].node
+		game.camera.position=jet.global_transform*Vector3(14.,6.1,14.4)
+		game.camera.look_at(jet.position)
+		game.camera.fov=31.
+		await _capture(game,"53-racer")
+		game.camera.position=jet.global_transform*Vector3(-14.,6.7,-13.1)
+		game.camera.look_at(jet.position)
+		await _capture(game,"54-afterburner")
+		game.atlas()
+		game.camera.position=game.district.frontier.anchor(1)+Vector3(-173,21.,-275)
+		game.camera.look_at(game.district.frontier.anchor(1)+Vector3(-126,5.,-325))
+		game.camera.fov=52.
+		await _capture(game,"55-boulevard")
+		game.ui.show()
 		game.load_site(5)
 		game.zone(2)
 		game.atlas()
 		await _capture(game,"52-island")
+		game.ui.hide()
+		game.load_site(2)
+		game.set_light(1)
+		game.zone(3)
+		var center=game.district.frontier.anchor(3)
+		game.camera.position=center+Vector3(-188.,14.,278.)
+		game.camera.look_at(center+Vector3(-152,5.,321.))
+		game.camera.fov=43.
+		await _capture(game,"56-villas")
 		game.sound.quiet()
 		await game.get_tree().create_timer(.22).timeout
 		game.get_tree().quit()
@@ -308,6 +335,7 @@ func run(game,render: bool):
 	await _cinema(game)
 	await _audio(game)
 	await _arcade(game)
+	_pursuit(game)
 	game.sound.quiet()
 	await game.get_tree().create_timer(.31).timeout
 	print("FLIGHT TEST PASSED")
@@ -530,6 +558,14 @@ func _arcade(g):
 		g.load_site(i)
 		g.atlas()
 		assert(g.district.frontier.plots.size()==128)
+		var q=g.district.frontier.quarters
+		assert(q.lots.size()>360 and q.duplexes>65)
+		print("Streets ",i," buildings ",q.lots.size()," two-storey ",q.duplexes," variants ",q.counts)
+		for lot in q.lots:
+			var sec=g.district.sections[lot[1]]
+			assert(sec.intact and sec.pieces.size()>=4)
+			assert(g.district.sweep(lot[0]+Vector3.UP*16.,lot[0]+Vector3.UP*1.)!=Vector3.INF)
+		assert(g.district.batches.box.blocks.size()>3)
 		assert(g.district.frontier.stops.size()==8)
 		for j in range(1,9):
 			g.zone(j)
@@ -635,3 +671,41 @@ func _arcade(g):
 	g.atlas()
 	assert(not a.running and a.actors.is_empty())
 	print("48 OUTER DISTRICTS AND ARCADE PASSED")
+
+func _pursuit(g):
+	g.fighters=true
+	g.zone(5)
+	var a=g.arcade
+	for i in 4:
+		g.deck()
+		g.select(i)
+		g.launch()
+		var start=g.plane.position
+		var first=a.actors[0]
+		var at=first.node.position
+		g.plane.position+=Vector3.RIGHT*42.
+		a.move_all()
+		assert(first.node.position.is_equal_approx(at))
+		g.plane.position=start
+		g.step(.05)
+		assert(at.distance_to(first.node.position)<6.)
+		g.ui.held["boost"]=1
+		for j in 30: g.step(1./60.)
+		var p=g.plane.position
+		for j in 12: g.step(1./60.)
+		var measured=p.distance_to(g.plane.position)/.2
+		print("Boost ",i," measured ",measured," m/s")
+		assert(absf(measured-g.plane.BOOST[i])<.2)
+		g.ui.held.erase("boost")
+		g.step(.06)
+		assert(g.speed<g.plane.BOOST[i])
+		if i<3: assert(a.jets==1 and a.score>=150)
+		g.ui.held["boost"]=1
+		for j in 42: g.step(.04)
+		assert(a.jets>=1)
+		if i==0:
+			for j in 60: g.step(.04)
+			assert(g.phase==g.Phase.FLIGHT and a.wave>=2 and g.plane.position.z> -2000.)
+		g.ui.release_all()
+	g.atlas()
+	print("PURSUIT TEST PASSED")

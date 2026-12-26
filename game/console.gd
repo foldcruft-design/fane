@@ -328,7 +328,7 @@ func _deck():
 		draw_line(Vector2(w*side+sign_x*42,90),Vector2(w*side+sign_x*38,110),AQUA,3,true)
 	polygon([[margin+4,58],[margin+23,20],[margin+43,58],[margin+23,47]],ORANGE)
 	txt(Vector2(margin+60,56),"IMPACT",36,PAPER,true)
-	txt(Vector2(margin+223,53),"С Е В Е Р   /   08",16,MUTED,true)
+	txt(Vector2(margin+223,53),"С Е В Е Р   /   09",16,MUTED,true)
 	btn("time",Rect2(w-margin-374,10,153,64),TIMES[game.lighting.style],false,22)
 	btn("setup",Rect2(w-margin-207,10,207,64),"Настройки",false,22)
 	panel(Rect2(margin+30,128,321,135),Color("0e171cec"),Color("838a8550"),9)
@@ -348,6 +348,8 @@ func _deck():
 		txt(c+Vector2(0,37),NAMES[i],19 if slot>=134 else 16,AQUA if selected else PAPER,true,true)
 	btn("sectors",Rect2(margin+30,273,321,57),_district_title(),false,19)
 	_switch(margin+30,340,321)
+	panel(Rect2(margin+30,409,321,58),Color("0e171cdb"),Color("838a8550"),9)
+	txt(Vector2(margin+49,446),"Форсаж   ·   %d м/с"%game.plane.BOOST[game.model],20,SUN,true)
 	var area = Rect2(margin+span*.523+15,y+17,span*.255-24,114)
 	buttons["map"] = area
 	panel(area,PANEL.lightened(.07 if held.has("map") else .0),EDGE,11)
@@ -374,9 +376,9 @@ func _flight():
 	if game.arcade.running:
 		_mark_actors()
 		_score(w*.5-140,67)
-	panel(Rect2(left,23,262,74),Color("0d1925ec"),EDGE)
-	txt(Vector2(left+22,53),NAMES[game.model],20,AQUA,true)
-	txt(Vector2(left+22,80),"%04d м     %03d км/ч"%[game.distance,game.speed*3.6],19,PAPER,true)
+	panel(Rect2(left,23,289,74),Color("0d1925ec"),EDGE)
+	txt(Vector2(left+16,53),NAMES[game.model]+"   ·   %d м"%game.distance,18,AQUA,true)
+	txt(Vector2(left+16,80),"%.0f м/с    %.0f км/ч"%[game.speed,game.speed*3.6],19,SUN if game.fast else PAPER,true)
 	btn("cam",Rect2(right-259,23,159,74),["Сзади","От 1-го лица","Обзор"][game.view],false,21)
 	var pause = Rect2(right-86,23,86,74)
 	btn("pause",pause,"")
@@ -398,7 +400,7 @@ func _flight():
 	btn("boost",Rect2(left if game.left_hand else right-180,h-177,180,135),"ФОРСАЖ",true,24)
 	panel(Rect2(w*.5-108,h-78,216,54),Color("0d1925cb"))
 	txt(Vector2(w*.5,h-42),"ВЫСОТА   %03d м"%game.plane.position.y,20,PAPER,true,true)
-	if maxf(absf(game.plane.position.x),absf(game.plane.position.z))>1840 or game.plane.position.y>305:
+	if (maxf(absf(game.plane.position.x),absf(game.plane.position.z))>1700 and (not game.fighters or game.plane.position.y<120.)) or game.plane.position.y>305:
 		panel(Rect2(w*.5-208,110,416,58),INK)
 		txt(Vector2(w*.5,148),"Край карты. Поверни обратно",22,SUN,true,true)
 
@@ -431,7 +433,7 @@ func _atlas():
 		var p=logo+Vector2(i*13,10 if i==1 else 0)
 		draw_colored_polygon(PackedVector2Array([p+Vector2(0,11),p+Vector2(11,0),p+Vector2(11,32),p+Vector2(0,43)]),ORANGE)
 	txt(logo+Vector2(58,32),"IMPACT",34,PAPER,true)
-	txt(logo+Vector2(218,30),"С Е В Е Р   /   08",17,PAPER,true)
+	txt(logo+Vector2(218,30),"С Е В Е Р   /   09",17,PAPER,true)
 	btn("time",Rect2(w-x-452,23,132,59),TIMES[game.lighting.style],false,20)
 	btn("weather",Rect2(w-x-309,23,133,59),CLIMATE[game.lighting.mode],false,20)
 	btn("setup",Rect2(w-x-165,23,165,59),"Настройки",false,20)
@@ -703,6 +705,10 @@ func _mark_actors():
 				var line=PackedVector2Array([c-Vector2(12*s,0),c,c-Vector2(0,10*t)])
 				draw_polyline(line,Color("101c29aa"),5,true)
 				draw_polyline(line,tint,2.4,true)
+		if a.flying and actor.air and p.y-height>120.:
+			var gap=game.plane.position.distance_to(actor.node.position)
+			panel(Rect2(p.x-43,p.y-height-40,86,27),Color("0c1926db"))
+			txt(Vector2(p.x,p.y-height-20),"%d м"%roundi(gap),17,PAPER,true,true)
 		if actor.life>1:
 			for s in [-1,1]: draw_rect(Rect2(p+Vector2(s*10-8,-height-9),Vector2(16,5)),tint)
 	for shot in a.tracks:

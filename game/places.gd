@@ -5,6 +5,7 @@ const WALL = ["a6a8a2","c0b9a2","777d82","b1886c","828f94"]
 const SHINGLE = ["763932","454e51","60443c","667271","80382e"]
 const BARK = "554636"
 var buckets = {}
+var top_of_world=0.
 var frontier=preload("res://frontier.gd").new()
 
 func build(id: int):
@@ -29,11 +30,12 @@ func build(id: int):
 	_finish()
 	frontier.build(self)
 	_finish()
-	bake()
-	landscape.bake()
+	bake_world()
+	landscape.bake_world()
 	for i in sections.size():
 		sections[i].initial=sections[i].solid.duplicate()
 		var bounds: AABB = sections[i].bounds.grow(1)
+		top_of_world=maxf(top_of_world,bounds.end.y)
 		var lo = _cell(bounds.position)
 		var hi = _cell(bounds.end)
 		for x in range(lo.x,hi.x+1):
@@ -54,13 +56,14 @@ func sweep(a: Vector3,b: Vector3) -> Vector3:
 		if bridge!=null:
 			nearest=bridge
 			d=a.distance_squared_to(bridge)
+	if minf(a.y,b.y)>top_of_world: return nearest
 	var lo = _cell(a.min(b))
 	var hi = _cell(a.max(b))
 	for x in range(lo.x,hi.x+1):
 		for z in range(lo.y,hi.y+1):
 			for i in buckets.get(Vector2i(x,z),[]):
 				var sec = sections[i]
-				if not sec.intact: continue
+				if not sec.intact or minf(a.y,b.y)>sec.bounds.end.y+.46 or maxf(a.y,b.y)<sec.bounds.position.y-.46: continue
 				for solid in sec.solid:
 					var point = solid.grow(.45).intersects_segment(a,b)
 					if point!=null and a.distance_squared_to(point)<d:

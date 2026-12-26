@@ -163,7 +163,7 @@ func tick(dt):
 		fired=true
 		game.sound.enter_flight()
 	var length=path.get_baked_length()
-	var pace=game.plane.PACE[game.model]
+	var pace=game.plane.CINEMA_PACE[game.model]
 	var tempo=.32 if progress>.86 else 1.
 	if game.slow: tempo*=.41
 	kinetic_time+=dt*tempo

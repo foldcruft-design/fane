@@ -62,8 +62,8 @@ static func make(kind):
 		"pine":
 			for j in 3:
 				var start=Vector3.UP*(.1+j*.20)
-				for k in 13:
-					var a=k*TAU/13.+j
+				for k in 9:
+					var a=k*TAU/9.+j
 					var v=Vector3.RIGHT.rotated(Vector3.UP,a)
 					var w=v.cross(Vector3.UP)
 					var end=start+v*(.47-.108*j)*(.91+.14*sin(k*2.+j))-Vector3.UP*(.47+.099*cos(k*8.))

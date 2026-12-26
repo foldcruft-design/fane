@@ -2,7 +2,10 @@ extends "res://geometry.gd"
 ## Stylised exterior meshes in arbitrary scene units. Flight uses arcade controls only.
 const NAMES = ["Искандер-М", "Калибр", "Гиперзвук", "Герань"]
 const TYPES = ["РАКЕТА", "КРЫЛАТАЯ РАКЕТА", "РАКЕТА", "БЕСПИЛОТНИК"]
-const PACE = [86.0,69.0,108.0,43.0]
+# Arcade world units per game second. The film timeline has its own pacing.
+const PACE = [230.,195.,280.,78.]
+const BOOST = [1200.,1200.,1200.,138.]
+const CINEMA_PACE = [86.,69.,108.,43.]
 const TURN = [1.50,1.64,1.33,2.1]
 const AXIS = Vector3(PI / 2,0,0)
 const METAL = "484c4e"

@@ -165,13 +165,21 @@ func _person(i):
 	node.scale=Vector3.ONE*(.92+.059*(i%4))
 	return {"node":node,"limbs":limbs}
 
+var deferred=.0
+var previous_signal=-1
 func update(dt):
+	deferred+=dt
+	if game.camera.position.distance_squared_to(junction)>650.*650. and deferred<.135: return
+	dt=deferred
+	deferred=0.
 	time+=dt
 	var phase=fmod(time,32.)
 	var open=phase>=15. and phase<18.
 	var light=2 if phase<11.5 else (1 if phase<14. else 0)
-	for pole in signals:
-		for j in 3: pole.batches["ball+"].set_instance_color(j,Color(["fc4a31","ffc54a","67ed99"][j]) if j==light else Color("283836"))
+	if previous_signal!=light:
+		previous_signal=light
+		for pole in signals:
+			for j in 3: pole.batches["ball+"].set_instance_color(j,Color(["fc4a31","ffc54a","67ed99"][j]) if j==light else Color("283836"))
 	var eye=game.camera.position
 	for car in cars:
 		var path=car.path

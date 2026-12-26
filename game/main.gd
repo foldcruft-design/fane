@@ -205,11 +205,14 @@ func apply_quality():
 	high=quality>=2
 	lighting.detail=quality
 	lighting.sun.shadow_enabled=quality>0
-	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
-	get_viewport().scaling_3d_scale=[.65,.81,.94,1.][quality]
+	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_DISABLED,Viewport.MSAA_DISABLED,Viewport.MSAA_2X][quality]
+	get_viewport().scaling_3d_scale=[.63,.76,.87,1.][quality]
 	if detail: detail.detail=quality
 	if town: town.quality=quality
-	if district: district.detail_level=quality
+	if district:
+		district.detail_level=quality
+		district.set_ranges(quality)
+		if district.landscape: district.landscape.set_ranges(quality)
 	lighting.sun.directional_shadow_max_distance=[50,94,168,230][quality]
 
 func load_site(id: int):
@@ -251,7 +254,11 @@ func arena():
 	ui.queue_redraw()
 
 func takeoff():
-	return START if sector==0 else Frontier.anchor(sector)+Vector3(0,18,438)
+	var p=START if sector==0 else Frontier.anchor(sector)+Vector3(0,18,438)
+	if fighters:
+		p.y=170. if site!=4 else 232.
+		if sector==0: p.z=610.
+	return p
 
 func found_count():
 	var n=0
@@ -451,7 +458,7 @@ func launch():
 	pitch = 0
 	distance = 0
 	elapsed = 0
-	speed = plane.PACE[model]*.36
+	speed = plane.PACE[model]*(.84 if fighters else .46)
 	replay = false
 	course = [Transform3D(Basis.IDENTITY,takeoff())]
 	record_step = 0
@@ -500,7 +507,7 @@ func fly(dt: float, axis: Vector2):
 	axis = input_axis
 	var sensitivity_factor: float = [.67,1.0,1.42][sensitivity]
 	var turn = -axis.x*plane.TURN[model]*sensitivity_factor*(.93+clampf(speed/plane.PACE[model],.0,1.)*.22)
-	turn*=1.-.15*maxf(0.,speed/plane.PACE[model]-1.)
+	turn*=lerpf(1.,1.43,smoothstep(plane.PACE[model],plane.BOOST[model],speed))
 	turn_rate = lerpf(turn_rate,turn,1.-exp(-dt*(24. if stopping else 14.)))
 	yaw += turn_rate*dt
 	var target_pitch = clampf(axis.y*(1 if invert else -1)*sensitivity_factor,-1.1,1.1)
@@ -512,8 +519,10 @@ func fly(dt: float, axis: Vector2):
 	bank_velocity+=dt*((-axis.x*bank_limit-cruise_roll)*104.-bank_velocity*16.8)
 	cruise_roll+=bank_velocity*dt
 	roll = cruise_roll+.045*sin(clock*2.7)*absf(axis.x)
-	var throttle=(1.61 if fast else 1.)-.115*absf(cruise_roll)-.13*sin(pitch)
-	speed=lerpf(speed,plane.PACE[model]*throttle,1.-exp(-dt*(2.5 if fast else 1.78)))
+	var cruise=plane.PACE[model]*(1.-.08*absf(cruise_roll)-.06*sin(pitch))
+	var goal=plane.BOOST[model] if fast else cruise
+	var rate=plane.BOOST[model]*(2.2 if fast else (2.9 if speed>cruise else .65))
+	speed=move_toward(speed,goal,rate*dt)
 	plane.rotation = Vector3(pitch,yaw,roll)
 	var old = plane.position
 	var next = old-plane.basis.z*speed*dt
@@ -527,13 +536,10 @@ func fly(dt: float, axis: Vector2):
 		course.append(plane.transform)
 		if course.size()>2240: course.pop_front()
 		record_step = 0
-	plane.animate(clock,true,fast)
-	if view!=1: wake.tick(plane,dt,fast)
-	else: wake.clear()
-	follow(dt)
 	if point!=Vector3.INF:
+		follow(dt)
 		crash(point)
-	elif absf(next.x)>2010 or absf(next.z)>2010 or next.y>380:
+	elif next.y>380. or (not fighters and maxf(absf(next.x),absf(next.z))>Frontier.LIMIT):
 		deck()
 
 func crash(point: Vector3):
@@ -699,12 +705,34 @@ func step(dt: float):
 	elif phase==Phase.FLIGHT:
 		arcade.update(dt)
 		var keys = Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
+		var begin=plane.position
 		# Bound the step for reproducible turns across different refresh rates.
 		var count = maxi(1,ceili(dt*119.9))
 		for i in count:
 			fly(dt/count,(aim+keys).limit_length())
 			if phase!=Phase.FLIGHT: break
-		if phase==Phase.FLIGHT: explore_district(plane.position,dt)
+		if phase==Phase.FLIGHT:
+			if fighters:
+				arcade.crossing(begin,plane.position)
+				# Loop the chase at altitude. Keep relative positions across the seam.
+				if maxf(absf(plane.position.x),absf(plane.position.z))>Frontier.LIMIT:
+					if plane.position.y<120.:
+						deck()
+						return
+					var shift=Vector3.ZERO
+					for dim in [0,2]:
+						if absf(plane.position[dim])>Frontier.LIMIT:
+							shift[dim]=-signf(plane.position[dim])*2.*Frontier.LIMIT
+					plane.position+=shift
+					arcade.shift_routes(shift)
+					wake.clear()
+					course=[plane.transform]
+					record_step=0.
+			plane.animate(clock,true,fast)
+			if view!=1: wake.tick(plane,dt,fast)
+			else: wake.clear()
+			follow(dt)
+			explore_district(plane.position,dt)
 	elif replay:
 		playback += dt*17
 		var idx = int(playback)

@@ -28,6 +28,7 @@ var terrain=[]
 var plots=[]
 var stops=[]
 var spans=[]
+var quarters=preload("res://quarters.gd").new()
 func build(level):
 	d=level
 	g=d.landscape
@@ -82,6 +83,7 @@ func build(level):
 				var z=63.+sin(i*.125)*42.
 				path.append(Vector3(x,d.hill_height(x,z)+3.,z))
 			d._ribbon(path,10,true)
+	quarters.populate(self)
 	# No reference cycle between level and generator.
 	d=null
 	g=null
@@ -188,14 +190,24 @@ func tower(p,floors,style):
 	for j in floors:
 		var q=p+Vector3.UP*(j*5.25+2.625)
 		var span=w-(5. if j>floors-3 and style!=2 else 0.)
-		d._start(q,Vector3(span,5.25,40),group,group)
-		d.piece("tower" if style%2==0 else "brick",q,Vector3(span,5.24,40),hue)
-		d.box(q+Vector3.UP*2.47,Vector3(span+.84,.32,41.2),"d7cdb5")
+		var depth=40.
+		if style==0:
+			span-=floorf(3.*j/floors)*5.
+			depth-=floorf(3.*j/floors)*7.
+		if style==3:
+			q.x+=sin(j*.8)*3.9
+			depth=27.+4.*cos(j*.8)
+		if style==4:
+			depth-=floorf(4.*j/floors)*5.
+			q.z+=.5*(40.-depth)
+		d._start(q,Vector3(span,5.25,depth),group,group)
+		d.piece("tower" if style%2==0 else "brick",q,Vector3(span,5.24,depth),hue)
+		d.box(q+Vector3.UP*2.47,Vector3(span+.84,.32,depth+1.2),"d7cdb5")
 		for s in [-1,1]:
 			if style%2:
-				d.box(q+Vector3(0,-1.34,s*21.),Vector3(span*.74,1.1,2.4),"e0d3bd")
+				d.box(q+Vector3(0,-1.34,s*(depth*.5+1.)),Vector3(span*.74,1.1,2.4),"e0d3bd")
 			else:
-				d.box(q+Vector3(s*span*.48,0,0),Vector3(1.3,5.25,41.6),"354351")
+				d.box(q+Vector3(s*span*.48,0,0),Vector3(1.3,5.25,depth+1.6),"354351")
 		if j==floors-1:
 			d.piece("zinc",q+Vector3.UP*4.,Vector3(12,3,17),"717676")
 			d.piece("lamp",q+Vector3.UP*6.,Vector3(.72,1.07,.72),"ff5327")
@@ -260,6 +272,7 @@ func streets(o,id):
 						d._car(v.x+s*3.,v.z,["8b4534","2c5059","d5c7ac","3f4659"][gardens.randi_range(0,3)])
 				if site==1:
 					tower(o+Vector3(s*167,0,k*63),2+(id+(1 if s==k else 3))%5,(id+3+k)%5)
+					if s<0 and k<0: continue
 					if (s+k+id)%3==0: d._shop(o+Vector3(s*74,0,66*k))
 					else: tower(o+Vector3(s*74,0,k*64),3+id%4,(id+2+s)%5)
 				if site==3 or (site==5 and id in [2,3,4]):
